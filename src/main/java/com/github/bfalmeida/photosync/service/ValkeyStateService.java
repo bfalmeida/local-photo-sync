@@ -20,7 +20,7 @@ public class ValkeyStateService implements SyncStateRepository {
     // Configurable namespace - initialized via @Value, defaults to "local-photo-sync:"
     private String rootPrefix = "local-photo-sync:";
 
-    @Value("${VALKEY_HOST:127.0.0.1}")
+@Value("${VALKEY_HOST:localhost}")
     private String host;
 
     @Value("${VALKEY_PORT:6379}")

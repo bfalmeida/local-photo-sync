@@ -27,7 +27,7 @@ import com.github.bfalmeida.photosync.model.MediaType;
 
 @Service
 public class SyncService {
-    private static final Logger log = LoggerFactory.getLogger(SyncService.class);
+    private static final Logger LOG = LoggerFactory.getLogger(SyncService.class);
 
     private final MediaFileScanner mediaFileScanner;
     private final FilenameDateExtractor filenameDateExtractor;
@@ -37,6 +37,10 @@ public class SyncService {
     private final HashingService hashingService;
     private final int threadCount;
     private final SyncEventBus eventBus;
+    private final String photoFolder;
+    private final String videoFolder;
+    private final String whatsAppFolder;
+    private final int threadPoolTimeoutMinutes;
 
     @SuppressWarnings("EI_EXPOSE_REP2")
     public SyncService(MediaFileScanner mediaFileScanner,
@@ -46,7 +50,11 @@ public class SyncService {
                       SyncStateRepository stateRepository,
                       HashingService hashingService,
                       SyncEventBus eventBus,
-                      @Value("${sync.threads:4}") int threadCount) {
+                      @Value("${sync.threads:4}") int threadCount,
+                      @Value("${sync.photo-folder:Photos}") String photoFolder,
+                      @Value("${sync.video-folder:Videos}") String videoFolder,
+                      @Value("${sync.whatsApp-folder:WhatsApp}") String whatsAppFolder,
+                      @Value("${sync.thread-pool-timeout-minutes:30}") int threadPoolTimeoutMinutes) {
         this.mediaFileScanner = mediaFileScanner;
         this.filenameDateExtractor = filenameDateExtractor;
         this.exifMetadataService = exifMetadataService;
@@ -55,6 +63,10 @@ public class SyncService {
         this.hashingService = hashingService;
         this.eventBus = eventBus;
         this.threadCount = threadCount;
+        this.photoFolder = photoFolder;
+        this.videoFolder = videoFolder;
+        this.whatsAppFolder = whatsAppFolder;
+        this.threadPoolTimeoutMinutes = threadPoolTimeoutMinutes;
     }
 
     public SyncStatistics synchronize(SyncSettings settings) {
@@ -62,15 +74,15 @@ public class SyncService {
 
         try {
             if (settings.clearState() && settings.useValkey()) {
-                log.info("Clearing sync state as requested.");
+                LOG.info("Clearing sync state as requested.");
                 ValkeyResult<Void> flushResult = stateRepository.flushDb();
                 if (flushResult.isFailure()) {
-                    log.warn("Failed to flush state: {}", flushResult.getError().getMessage());
+                    LOG.warn("Failed to flush state: {}", flushResult.getError().getMessage());
                 }
             }
 
             if (!Files.exists(settings.source())) {
-                log.warn("Source folder does not exist: {}", settings.source());
+                LOG.warn("Source folder does not exist: {}", settings.source());
                 eventBus.publish(SyncEventBus.EventType.ERROR, null, "Source folder does not exist: " + settings.source());
                 return stats;
             }
@@ -80,11 +92,11 @@ public class SyncService {
                     settings.sessionId(), settings.source().toString(), settings.destination().toString(),
                     settings.resumeSession());
                 if (sessionResult.isFailure()) {
-                    log.warn("Failed to create session: {}", sessionResult.getError().getMessage());
+                    LOG.warn("Failed to create session: {}", sessionResult.getError().getMessage());
                     eventBus.publish(SyncEventBus.EventType.ERROR, null, "Failed to initialize state: " + sessionResult.getError().getMessage());
                 }
                 if (settings.resumeSession()) {
-                    log.info("Resuming session: {}", settings.sessionId());
+                    LOG.info("Resuming session: {}", settings.sessionId());
                 }
             }
 
@@ -115,17 +127,17 @@ public class SyncService {
                 // Wait for all tasks to complete before shutdown - prevents race condition
                 for (Future<?> future : futures) {
                     try {
-                        future.get(2, TimeUnit.HOURS);
+                        future.get(threadPoolTimeoutMinutes, TimeUnit.MINUTES);
                     } catch (TimeoutException e) {
-                        log.error("Task timed out after 2 hours", e);
+                        LOG.error("Task timed out after {} minutes", threadPoolTimeoutMinutes);
                     } catch (ExecutionException e) {
-                        log.error("Task failed with exception", e.getCause());
+                        LOG.error("Task failed with exception", e.getCause());
                     }
                 }
             } finally {
                 executor.shutdown();
                 if (!executor.awaitTermination(1, TimeUnit.HOURS)) {
-                    log.warn("Executor did not terminate within 1 hour. Forcing shutdown.");
+                    LOG.warn("Executor did not terminate within 1 hour. Forcing shutdown.");
                     executor.shutdownNow();
                 }
             }
@@ -133,14 +145,14 @@ public class SyncService {
             if (settings.useValkey()) {
                 ValkeyResult<Void> statusResult = stateRepository.updateSessionStatus(settings.sessionId(), "COMPLETED");
                 if (statusResult.isFailure()) {
-                    log.warn("Failed to update session status: {}", statusResult.getError().getMessage());
+                    LOG.warn("Failed to update session status: {}", statusResult.getError().getMessage());
                 }
             }
             eventBus.publish(SyncEventBus.EventType.COMPLETE, null,
                 String.format("Sync finished. Copied: %d, Skipped: %d, Errors: %d",
                 stats.getCopied(), stats.getSkipped(), stats.getErrors()));
         } catch (IOException | InterruptedException e) {
-            log.error("Error during synchronization: {}", e.getMessage());
+            LOG.error("Error during synchronization: {}", e.getMessage());
             stats.incrementErrors();
             eventBus.publish(SyncEventBus.EventType.ERROR, null, "Critical error: " + e.getMessage());
         }
@@ -153,7 +165,7 @@ public class SyncService {
             // Defensive check: file may have been deleted/moved after scanning (race condition)
             if (file == null || file.path() == null || !Files.exists(file.path())) {
                 String fileName = file != null ? file.fileName() : "unknown";
-                log.warn("Skipping file that no longer exists: {}", fileName);
+                LOG.warn("Skipping file that no longer exists: {}", fileName);
                 stats.incrementSkipped();
                 return;
             }
@@ -164,14 +176,14 @@ public class SyncService {
             if (settings.useValkey()) {
                 ValkeyResult<Boolean> processedResult = stateRepository.isProcessed(settings.sessionId(), relativePath);
                 if (processedResult.isFailure()) {
-                    log.warn("Valkey error checking processed status: {}", processedResult.getError().getMessage());
+                    LOG.warn("Valkey error checking processed status: {}", processedResult.getError().getMessage());
                 } else if (Boolean.TRUE.equals(processedResult.getValue())) {
-                    log.debug("Skipping already synced file: {}", file.fileName());
+                    LOG.debug("Skipping already synced file: {}", file.fileName());
                     stats.incrementSkipped();
                     if (settings.useValkey()) {
                         ValkeyResult<Void> statResult = stateRepository.incrementStat(settings.sessionId(), "skipped");
                         if (statResult.isFailure()) {
-                            log.warn("Failed to increment stat: {}", statResult.getError().getMessage());
+                            LOG.warn("Failed to increment stat: {}", statResult.getError().getMessage());
                         }
                     }
                     return;
@@ -182,18 +194,18 @@ public class SyncService {
             if (settings.useValkey()) {
                 ValkeyResult<Boolean> duplicateResult = stateRepository.isDuplicate(settings.sessionId(), fileHash);
                 if (duplicateResult.isFailure()) {
-                    log.warn("Valkey error checking duplicate: {}", duplicateResult.getError().getMessage());
+                    LOG.warn("Valkey error checking duplicate: {}", duplicateResult.getError().getMessage());
                 } else if (Boolean.TRUE.equals(duplicateResult.getValue())) {
-                    log.debug("Skipping duplicate file: {}", file.fileName());
+                    LOG.debug("Skipping duplicate file: {}", file.fileName());
                     stats.incrementSkipped();
                     if (settings.useValkey()) {
                         ValkeyResult<Void> statResult = stateRepository.incrementStat(settings.sessionId(), "skipped");
                         if (statResult.isFailure()) {
-                            log.warn("Failed to increment stat: {}", statResult.getError().getMessage());
+                            LOG.warn("Failed to increment stat: {}", statResult.getError().getMessage());
                         }
                         ValkeyResult<Void> skipResult = stateRepository.markAsSkipped(settings.sessionId(), relativePath, "Duplicate");
                         if (skipResult.isFailure()) {
-                            log.warn("Failed to mark as skipped: {}", skipResult.getError().getMessage());
+                            LOG.warn("Failed to mark as skipped: {}", skipResult.getError().getMessage());
                         }
                     }
                     return;
@@ -210,16 +222,16 @@ public class SyncService {
 
             if (dateTime == null) {
                 if (settings.skipUndated()) {
-                    log.debug("Skipping undated file: {}", file.fileName());
+                    LOG.debug("Skipping undated file: {}", file.fileName());
                     stats.incrementSkipped();
                     if (settings.useValkey()) {
                         ValkeyResult<Void> statResult = stateRepository.incrementStat(settings.sessionId(), "skipped");
                         if (statResult.isFailure()) {
-                            log.warn("Failed to increment stat: {}", statResult.getError().getMessage());
+                            LOG.warn("Failed to increment stat: {}", statResult.getError().getMessage());
                         }
                         ValkeyResult<Void> skipResult = stateRepository.markAsSkipped(settings.sessionId(), relativePath, "Undated");
                         if (skipResult.isFailure()) {
-                            log.warn("Failed to mark as skipped: {}", skipResult.getError().getMessage());
+                            LOG.warn("Failed to mark as skipped: {}", skipResult.getError().getMessage());
                         }
                     }
                     return;
@@ -256,15 +268,15 @@ public class SyncService {
                             settings.sessionId(), relativePath, fileHash,
                             destinationPath.toString(), fileSize, createdDateTime, false);
                         if (processedResult.isFailure()) {
-                            log.warn("Failed to mark as processed: {}", processedResult.getError().getMessage());
+                            LOG.warn("Failed to mark as processed: {}", processedResult.getError().getMessage());
                         }
                         ValkeyResult<Void> lastFileResult = stateRepository.updateLastProcessedFile(settings.sessionId(), relativePath);
                         if (lastFileResult.isFailure()) {
-                            log.warn("Failed to update last file: {}", lastFileResult.getError().getMessage());
+                            LOG.warn("Failed to update last file: {}", lastFileResult.getError().getMessage());
                         }
                         ValkeyResult<Void> statResult = stateRepository.incrementStat(settings.sessionId(), "copied");
                         if (statResult.isFailure()) {
-                            log.warn("Failed to increment stat: {}", statResult.getError().getMessage());
+                            LOG.warn("Failed to increment stat: {}", statResult.getError().getMessage());
                         }
                     }
                     eventBus.publishLog("Copied: " + file.fileName());
@@ -274,7 +286,7 @@ public class SyncService {
                     if (settings.useValkey()) {
                         ValkeyResult<Void> statResult = stateRepository.incrementStat(settings.sessionId(), "skipped");
                         if (statResult.isFailure()) {
-                            log.warn("Failed to increment stat: {}", statResult.getError().getMessage());
+                            LOG.warn("Failed to increment stat: {}", statResult.getError().getMessage());
                         }
                     }
                     eventBus.publishLog("Skipped: " + file.fileName());
@@ -283,7 +295,7 @@ public class SyncService {
                     if (settings.useValkey()) {
                         ValkeyResult<Void> statResult = stateRepository.incrementStat(settings.sessionId(), "errors");
                         if (statResult.isFailure()) {
-                            log.warn("Failed to increment stat: {}", statResult.getError().getMessage());
+                            LOG.warn("Failed to increment stat: {}", statResult.getError().getMessage());
                         }
                     }
                     eventBus.publishLog("Error: " + file.fileName());
@@ -311,7 +323,7 @@ public class SyncService {
                         settings.sessionId(), relativePath, fileHash,
                         destPath.toString(), fileSize, createdDateTime, false);
                     if (processedResult.isFailure()) {
-                        log.warn("Failed to mark dry-run as processed: {}", processedResult.getError().getMessage());
+                        LOG.warn("Failed to mark dry-run as processed: {}", processedResult.getError().getMessage());
                     }
                 }
                 stats.incrementCopied();
@@ -319,7 +331,7 @@ public class SyncService {
         } catch (Exception e) {
             stats.incrementErrors();
             String fileName = file != null ? file.fileName() : "unknown";
-            log.error("CRITICAL FAILURE copying file {}: {}", fileName, e.getMessage(), e);
+            LOG.error("CRITICAL FAILURE copying file {}: {}", fileName, e.getMessage(), e);
             eventBus.publishLog("FAILED: " + fileName + " - " + e.getMessage());
 
             // Defensive: handle null file or null path in error handler
@@ -328,11 +340,11 @@ public class SyncService {
                 if (settings.useValkey()) {
                     ValkeyResult<Void> errorResult = stateRepository.markAsError(settings.sessionId(), relativePath, e.getMessage());
                     if (errorResult.isFailure()) {
-                        log.warn("Failed to mark error in Valkey: {}", errorResult.getError().getMessage());
+                        LOG.warn("Failed to mark error in Valkey: {}", errorResult.getError().getMessage());
                     }
                 }
             } catch (Exception relEx) {
-                log.warn("Could not compute relative path for error reporting: {}", relEx.getMessage());
+                LOG.warn("Could not compute relative path for error reporting: {}", relEx.getMessage());
             }
         }
     }
@@ -341,10 +353,10 @@ public class SyncService {
         String folderName = (undatedFolder == null || undatedFolder.isEmpty()) ? "undated" : undatedFolder;
         String typeFolder;
         switch (file.mediaType()) {
-            case PHOTO -> typeFolder = "Photos";
-            case VIDEO -> typeFolder = "Videos";
-            case UNKNOWN -> typeFolder = "Videos";  // UNKNOWN extensions default to Videos
-            default -> typeFolder = "Videos";
+            case PHOTO -> typeFolder = photoFolder;
+            case VIDEO -> typeFolder = videoFolder;
+            case UNKNOWN -> typeFolder = videoFolder;  // UNKNOWN extensions default to Videos
+            default -> typeFolder = videoFolder;
         }
 
         // Sanitize filename to prevent path traversal attacks
@@ -362,7 +374,7 @@ public class SyncService {
                                   .resolve(typeFolder);
 
         if (file.whatsApp()) {
-            path = path.resolve("WhatsApp");
+            path = path.resolve(whatsAppFolder);
         }
 
         return path.resolve(sanitizedFilename);
@@ -383,7 +395,7 @@ public class SyncService {
             Instant instant = attrs.creationTime().toInstant();
             return LocalDateTime.ofInstant(instant, ZoneId.systemDefault());
         } catch (IOException e) {
-            log.warn("Could not read filesystem attributes for {}: {}", mediaFile.fileName(), e.getMessage());
+            LOG.warn("Could not read filesystem attributes for {}: {}", mediaFile.fileName(), e.getMessage());
         }
         return null;
     }
