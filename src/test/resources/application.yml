@@ -3,12 +3,7 @@ spring:
     enabled: false
 
 valkey:
-<<<<<<< HEAD
-  host: ${VALKEY_HOST:localhost}
-  port: ${VALKEY_PORT:6379}
-  namespace: "test-photo-sync:"
-=======
   enabled: false
   host: 127.0.0.1
   port: 6379
->>>>>>> 139fa02ba786d5d59576655d21bf927d92c976f7
+  namespace: "test-photo-sync:"
