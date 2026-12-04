@@ -14,7 +14,7 @@ import java.util.HexFormat;
 
 @Service
 public class HashingService {
-    private static final Logger log = LoggerFactory.getLogger(HashingService.class);
+    private static final Logger LOG = LoggerFactory.getLogger(HashingService.class);
     private static final String ALGORITHM = "SHA-256";
 
     public String calculateHash(Path path) {
@@ -29,10 +29,10 @@ public class HashingService {
             }
             return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException e) {
-            log.error("SHA-256 algorithm not found: {}", e.getMessage());
+            LOG.error("SHA-256 algorithm not found: {}", e.getMessage());
             throw new RuntimeException("Hashing algorithm not available", e);
         } catch (IOException e) {
-            log.error("Error calculating hash for {}: {}", path, e.getMessage());
+            LOG.error("Error calculating hash for {}: {}", path, e.getMessage());
             throw new RuntimeException("Error reading file for hashing", e);
         }
     }

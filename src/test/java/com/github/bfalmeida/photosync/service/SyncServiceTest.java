@@ -44,9 +44,9 @@ class SyncServiceTest {
         stateService = mock(ValkeyStateService.class);
         hashing = mock(HashingService.class);
         eventBus = mock(SyncEventBus.class);
-        
-        service = new SyncService(scanner, extractor, exif, copy, stateService, hashing, eventBus, 4);
-    }
+       
+            service = new SyncService(scanner, extractor, exif, copy, stateService, hashing, eventBus, 4, "Photos", "Videos", "WhatsApp", 30);
+            }
 
     @Test
     void testSynchronizeBasicFlow() throws Exception {

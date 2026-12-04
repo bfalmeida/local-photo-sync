@@ -16,7 +16,7 @@ import java.util.Objects;
 
 @Service
 public class FileCopyService {
-    private static final Logger log = LoggerFactory.getLogger(FileCopyService.class);
+    private static final Logger LOG = LoggerFactory.getLogger(FileCopyService.class);
     private static final String WHATSAPP_FOLDER = "WhatsApp";
 
     private final HashingService hashingService;
@@ -67,7 +67,7 @@ public class FileCopyService {
                 // 2. Verify temp file checksum against source hash
                 String tempHash = hashingService.calculateHash(tempPath);
                 if (!Objects.equals(sourceHash, tempHash)) {
-                    log.error("Checksum mismatch for temp file {}. Expected {}, got {}", tempPath, sourceHash, tempHash);
+                    LOG.error("Checksum mismatch for temp file {}. Expected {}, got {}", tempPath, sourceHash, tempHash);
                     Files.deleteIfExists(tempPath);
                     return CopyResult.ERROR;
                 }
@@ -76,19 +76,19 @@ public class FileCopyService {
                 try {
                     Files.move(tempPath, destinationPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
                 } catch (IOException e) {
-                    log.warn("ATOMIC_MOVE failed for {}. Falling back to safe-move. Error: {}", tempPath, e.getMessage());
+                    LOG.warn("ATOMIC_MOVE failed for {}. Falling back to safe-move. Error: {}", tempPath, e.getMessage());
                     safeMoveFallback(tempPath, destinationPath, sourceHash);
                 }
 
                 return CopyResult.SUCCESS;
             } catch (IOException e) {
-                log.error("IOException during file copy for {}: {}", mediaFile.fileName(), e.getMessage());
+                LOG.error("IOException during file copy for {}: {}", mediaFile.fileName(), e.getMessage());
                 Files.deleteIfExists(tempPath);
                 return CopyResult.ERROR;
             }
 
         } catch (IOException e) {
-            log.error("Error creating directories or resolving path for {}: {}", mediaFile.fileName(), e.getMessage());
+            LOG.error("Error creating directories or resolving path for {}: {}", mediaFile.fileName(), e.getMessage());
             return CopyResult.ERROR;
         }
     }
@@ -106,6 +106,6 @@ public class FileCopyService {
         
         // Delete temp source
         Files.delete(source);
-        log.info("Safe-move fallback completed successfully for {}", destination);
+        LOG.info("Safe-move fallback completed successfully for {}", destination);
     }
 }

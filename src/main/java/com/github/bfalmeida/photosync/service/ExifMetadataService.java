@@ -37,7 +37,7 @@ import java.util.Optional;
 
 @Component
 public class ExifMetadataService {
-    private static final Logger log = LoggerFactory.getLogger(ExifMetadataService.class);
+    private static final Logger LOG = LoggerFactory.getLogger(ExifMetadataService.class);
 
     private static final String[] IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png"};
     private static final String[] VIDEO_EXTENSIONS = {".mp4", ".mov"};
@@ -150,22 +150,22 @@ public class ExifMetadataService {
             // Atomic move: temp file replaces original (fallback if ATOMIC_MOVE unsupported)
             try {
                 Files.move(tempPath, sourcePath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-                log.info("Successfully wrote EXIF date {} to {}", dateString, file.getName());
+                LOG.info("Successfully wrote EXIF date {} to {}", dateString, file.getName());
             } catch (IOException atomicUnsupported) {
                 // Fallback for filesystems that don't support atomic moves (network mounts, some cloud storage)
                 try {
                     Files.move(tempPath, sourcePath, StandardCopyOption.REPLACE_EXISTING);
-                    log.info("Successfully wrote EXIF date {} to {} (non-atomic fallback)", dateString, file.getName());
+                    LOG.info("Successfully wrote EXIF date {} to {} (non-atomic fallback)", dateString, file.getName());
                 } catch (IOException fallbackError) {
                     // Clean up temp file on fallback failure
                     if (tempPath != null) {
                         try {
                             Files.deleteIfExists(tempPath);
                         } catch (IOException cleanupError) {
-                            log.warn("Failed to clean up temp file {}: {}", tempPath, cleanupError.getMessage());
+                            LOG.warn("Failed to clean up temp file {}: {}", tempPath, cleanupError.getMessage());
                         }
                     }
-                    log.error("Failed to write EXIF date for {}: {}", mediaFile.fileName(), fallbackError.getMessage());
+                    LOG.error("Failed to write EXIF date for {}: {}", mediaFile.fileName(), fallbackError.getMessage());
                 }
             }
 
@@ -175,10 +175,10 @@ public class ExifMetadataService {
                 try {
                     Files.deleteIfExists(tempPath);
                 } catch (IOException cleanupError) {
-                    log.warn("Failed to clean up temp file {}: {}", tempPath, cleanupError.getMessage());
+                    LOG.warn("Failed to clean up temp file {}: {}", tempPath, cleanupError.getMessage());
                 }
             }
-            log.error("Failed to write EXIF date for {}: {}", mediaFile.fileName(), e.getMessage());
+            LOG.error("Failed to write EXIF date for {}: {}", mediaFile.fileName(), e.getMessage());
         }
     }
 
