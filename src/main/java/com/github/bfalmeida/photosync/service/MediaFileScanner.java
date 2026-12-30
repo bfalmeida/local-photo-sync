@@ -82,6 +82,7 @@ public class MediaFileScanner {
         }
     }
 
+    @SuppressWarnings("PMD.UnusedPrivateMethod") // Used as method reference in scan()
     private MediaFile toMediaFile(Path path) {
         if (path == null) {
             return null;

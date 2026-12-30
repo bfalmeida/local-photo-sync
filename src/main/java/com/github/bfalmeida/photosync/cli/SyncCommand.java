@@ -21,7 +21,6 @@ import java.io.File;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.Files;
-import java.text.DecimalFormat;
 import java.util.Set;
 import java.util.Map;
 import java.util.List;
@@ -369,18 +368,6 @@ public class SyncCommand {
             rootLogger.setLevel(Level.toLevel(logLevel, Level.INFO));
         } else {
             rootLogger.setLevel(Level.INFO);
-        }
-    }
-
-    private String formatFileSize(long bytes) {
-        if (bytes < 1024) {
-            return bytes + " B";
-        } else if (bytes < 1024 * 1024) {
-            return new DecimalFormat("0.0").format(bytes / 1024.0) + " KB";
-        } else if (bytes < 1024 * 1024 * 1024) {
-            return new DecimalFormat("0.0").format(bytes / (1024.0 * 1024.0)) + " MB";
-        } else {
-            return new DecimalFormat("0.0").format(bytes / (1024.0 * 1024.0 * 1024.0)) + " GB";
         }
     }
 }

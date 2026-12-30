@@ -26,6 +26,7 @@ public class ValkeyStateService implements SyncStateRepository {
     @Value("${valkey.port:6379}")
     private int port;
 
+    @SuppressWarnings("PMD.UnusedPrivateMethod") // Invoked by Spring via @Value setter injection
     @Value("${valkey.namespace:local-photo-sync:}")
     private void setRootPrefix(String namespace) {
         this.rootPrefix = namespace;
