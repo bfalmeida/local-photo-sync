@@ -13,7 +13,7 @@ import java.util.Optional;
 
 @Service
 public class PerceptualHashService {
-    private static final Logger log = LoggerFactory.getLogger(PerceptualHashService.class);
+    private static final Logger LOG = LoggerFactory.getLogger(PerceptualHashService.class);
     private static final int DEFAULT_THRESHOLD = 10;
 
     public PerceptualHashService() {}
@@ -25,7 +25,7 @@ public class PerceptualHashService {
             long hash = java.util.Arrays.hashCode(img.getRGB(0, 0, img.getWidth(), img.getHeight(), null, 0, img.getWidth()));
             return Optional.of(hash);
         } catch (Exception e) {
-            log.debug("Error computing pHash for {}: {}", path, e.getMessage());
+            LOG.debug("Error computing pHash for {}: {}", path, e.getMessage());
             return Optional.empty();
         }
     }

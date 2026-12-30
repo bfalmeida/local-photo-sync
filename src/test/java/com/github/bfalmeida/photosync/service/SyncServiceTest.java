@@ -1,10 +1,10 @@
 package com.github.bfalmeida.photosync.service;
 
+import com.github.bfalmeida.photosync.config.SyncProperties;
 import com.github.bfalmeida.photosync.model.MediaFile;
 import com.github.bfalmeida.photosync.model.SyncStatistics;
 import com.github.bfalmeida.photosync.model.SyncSettings;
 import com.github.bfalmeida.photosync.model.MediaType;
-import com.github.bfalmeida.photosync.service.SyncEventBus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -15,8 +15,6 @@ import java.util.Arrays;
 import java.util.Optional;
 import java.util.List;
 
-import java.lang.reflect.Method;
-import java.time.LocalDateTime;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -30,6 +28,7 @@ class SyncServiceTest {
     private ValkeyStateService stateService;
     private HashingService hashing;
     private SyncEventBus eventBus;
+    private SyncProperties syncProperties;
     private SyncService service;
 
     @TempDir
@@ -44,8 +43,8 @@ class SyncServiceTest {
         stateService = mock(ValkeyStateService.class);
         hashing = mock(HashingService.class);
         eventBus = mock(SyncEventBus.class);
-        
-        service = new SyncService(scanner, extractor, exif, copy, stateService, hashing, eventBus, 4);
+        syncProperties = new SyncProperties(4, "Photos", "Videos", "WhatsApp", 120);
+        service = new SyncService(scanner, extractor, exif, copy, stateService, hashing, eventBus, syncProperties);
     }
 
     @Test
@@ -147,6 +146,8 @@ class SyncServiceTest {
         // Execute in dry-run mode (execute=false)
         SyncSettings settings = new SyncSettings(source, dest, false, "undated", false, false, "dry-run-test", true, false, false);
 
+        Path expectedDestination = dest.resolve("2023/01/Photos/IMG_20230101_120000.jpg");
+        when(copy.resolveDestinationPath(any(), any(), any())).thenReturn(expectedDestination);
         when(scanner.scanToList(source)).thenReturn(Arrays.asList(testFile));
         when(stateService.createSession(anyString(), anyString(), anyString(), anyBoolean())).thenReturn(ValkeyResult.success(null));
         when(stateService.updateSessionStatus(anyString(), anyString())).thenReturn(ValkeyResult.success(null));
@@ -164,23 +165,38 @@ class SyncServiceTest {
 
         // Verify state persistence was called even in dry-run mode
         verify(stateService).markAsProcessedWithMetadata(eq("dry-run-test"), anyString(), eq(fileHash),
-                                                         anyString(), anyLong(), anyLong(), anyBoolean());
+                                                         eq(expectedDestination.toString()), anyLong(), anyLong(), anyBoolean());
     }
 
     @Test
-    void testDetermineDestinationPath_ReturnsUndatedFilePathWhenDateTimeNull() throws Exception {
-        Method method = SyncService.class.getDeclaredMethod("determineDestinationPath",
-                MediaFile.class, LocalDateTime.class, Path.class, String.class);
-        method.setAccessible(true);
+    void testExecute_UsesConfiguredFolderNamesForCopy() throws Exception {
+        Path source = tempDir.resolve("source");
+        Path dest = tempDir.resolve("dest");
+        Files.createDirectories(source);
+        Files.createDirectories(dest);
 
-        Path destRoot = tempDir.resolve("dest");
-        Files.createDirectories(destRoot);
+        Path imagePath = source.resolve("IMG_20230101_120000.jpg");
+        Files.writeString(imagePath, "photo content");
+        MediaFile scannedFile = new MediaFile(imagePath, "IMG_20230101_120000.jpg", MediaType.PHOTO, null, false);
 
-        MediaFile file = new MediaFile(destRoot.resolve("test.jpg"), "test.jpg", MediaType.PHOTO, null);
-        Path result = (Path) method.invoke(service, file, null, destRoot, null);
+        SyncProperties customProperties = new SyncProperties(2, "Images", "Movies", "WA", 120);
+        FileCopyService realCopyService = new FileCopyService(hashing, customProperties);
+        SyncService customService = new SyncService(scanner, extractor, exif, realCopyService,
+                stateService, hashing, eventBus, customProperties);
 
-        assertEquals(destRoot.resolve("undated").resolve("test.jpg"), result);
-        assertFalse(result.toString().contains("Photos"));
-        assertFalse(result.toString().contains("Videos"));
+        when(scanner.scanToList(source)).thenReturn(List.of(scannedFile));
+        when(extractor.extract("IMG_20230101_120000.jpg"))
+                .thenReturn(Optional.of(new FilenameDateExtractor.DateInfo(2023, 1, false)));
+        when(hashing.calculateHash(any())).thenReturn("hash");
+
+        SyncSettings settings = new SyncSettings(source, dest, true, "undated", false, false,
+                "custom-folder-test", false, false, false);
+
+        SyncStatistics stats = customService.synchronize(settings);
+
+        assertEquals(1, stats.getCopied());
+        assertEquals(0, stats.getErrors());
+        assertTrue(Files.exists(dest.resolve("2023/01/Images/IMG_20230101_120000.jpg")));
+        assertFalse(Files.exists(dest.resolve("2023/01/Photos")));
     }
 }

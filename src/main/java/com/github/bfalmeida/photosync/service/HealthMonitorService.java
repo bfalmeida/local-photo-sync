@@ -13,7 +13,7 @@ import java.nio.file.Path;
 
 @Service
 public class HealthMonitorService {
-    private static final Logger log = LoggerFactory.getLogger(HealthMonitorService.class);
+    private static final Logger LOG = LoggerFactory.getLogger(HealthMonitorService.class);
     
     private final SyncStateRepository stateRepository;
     private final SyncEventBus eventBus;
@@ -28,7 +28,7 @@ public class HealthMonitorService {
      */
     @Scheduled(fixedRate = 30000)
     public void pollHealth() {
-        log.debug("Executing scheduled health check...");
+        LOG.debug("Executing scheduled health check...");
         
         // Check Valkey
         HealthStatus valkeyStatus = checkValkey();
@@ -58,11 +58,11 @@ public class HealthMonitorService {
                 String message = pingResult.isFailure() 
                     ? "Valkey " + pingResult.getError().getCode() + ": " + pingResult.getError().getMessage()
                     : "Valkey responded with failure";
-                log.error("Valkey health check failed: {}", message);
+                LOG.error("Valkey health check failed: {}", message);
                 return new HealthStatus(false, message, -1);
             }
         } catch (Exception e) {
-            log.error("Valkey health check failed: {}", e.getMessage());
+            LOG.error("Valkey health check failed: {}", e.getMessage());
             return new HealthStatus(false, "Valkey Offline: " + e.getMessage(), -1);
         }
     }
@@ -89,7 +89,7 @@ public class HealthMonitorService {
             
             return new HealthStatus(true, "Disk Healthy", -1);
         } catch (IOException e) {
-            log.error("Disk health check failed: {}", e.getMessage());
+            LOG.error("Disk health check failed: {}", e.getMessage());
             return new HealthStatus(false, "Disk Error: " + e.getMessage(), -1);
         }
     }
