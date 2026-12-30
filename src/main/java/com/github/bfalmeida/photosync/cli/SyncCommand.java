@@ -17,6 +17,10 @@ import org.springframework.shell.core.command.annotation.Option;
 import org.springframework.stereotype.Component;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.encoder.PatternLayoutEncoder;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.Appender;
+import ch.qos.logback.core.FileAppender;
 import java.io.File;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -31,6 +35,8 @@ import com.github.bfalmeida.photosync.model.MediaFile;
 public class SyncCommand {
 
     private static final Logger LOG = LoggerFactory.getLogger(SyncCommand.class);
+    private static final String CLI_FILE_APPENDER = "CLI_FILE_APPENDER";
+    private static final String FILE_LOG_PATTERN = "%d{yyyy-MM-dd HH:mm:ss} [%level] %logger{36} - %msg%n";
 
     private final MediaFileScanner mediaFileScanner;
     private final SyncService syncService;
@@ -369,6 +375,46 @@ public class SyncCommand {
             rootLogger.setLevel(Level.toLevel(logLevel, Level.INFO));
         } else {
             rootLogger.setLevel(Level.INFO);
+        }
+
+        Appender<ILoggingEvent> existingAppender = rootLogger.getAppender(CLI_FILE_APPENDER);
+        if (existingAppender != null) {
+            rootLogger.detachAppender(existingAppender);
+            existingAppender.stop();
+        }
+
+        if (logFile == null || logFile.isBlank() || "null".equals(logFile)) {
+            return;
+        }
+
+        try {
+            Path logPath = Paths.get(logFile).toAbsolutePath();
+            Path parent = logPath.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+
+            PatternLayoutEncoder encoder = new PatternLayoutEncoder();
+            encoder.setContext(loggerContext);
+            encoder.setPattern(FILE_LOG_PATTERN);
+            encoder.start();
+
+            FileAppender<ILoggingEvent> fileAppender = new FileAppender<>();
+            fileAppender.setContext(loggerContext);
+            fileAppender.setName(CLI_FILE_APPENDER);
+            fileAppender.setFile(logPath.toString());
+            fileAppender.setAppend(true);
+            fileAppender.setEncoder(encoder);
+            fileAppender.start();
+
+            if (fileAppender.isStarted()) {
+                rootLogger.addAppender(fileAppender);
+                LOG.debug("Logging to file: {}", logPath);
+            } else {
+                LOG.warn("Unable to start log file appender for {}", logPath);
+            }
+        } catch (Exception e) {
+            LOG.warn("Unable to configure log file '{}': {}", logFile, e.getMessage());
         }
     }
 
