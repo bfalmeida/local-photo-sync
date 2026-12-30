@@ -1,5 +1,6 @@
 package com.github.bfalmeida.photosync.service;
 
+import com.github.bfalmeida.photosync.config.SyncProperties;
 import com.github.bfalmeida.photosync.model.CopyResult;
 import com.github.bfalmeida.photosync.model.MediaFile;
 import com.github.bfalmeida.photosync.model.MediaType;
@@ -17,48 +18,70 @@ import java.util.Objects;
 @Service
 public class FileCopyService {
     private static final Logger LOG = LoggerFactory.getLogger(FileCopyService.class);
-    private static final String WHATSAPP_FOLDER = "WhatsApp";
 
     private final HashingService hashingService;
+    private final SyncProperties syncProperties;
 
-    public FileCopyService(HashingService hashingService) {
+    public FileCopyService(HashingService hashingService, SyncProperties syncProperties) {
         this.hashingService = hashingService;
+        this.syncProperties = syncProperties;
+    }
+
+    /**
+     * Resolves the full destination path for a media file using the configured
+     * folder names. Used for both actual copies and dry-run/state metadata so
+     * they always agree.
+     *
+     * @param mediaFile the media file to route
+     * @param destinationRoot root destination directory
+     * @param undatedFolder folder name for files without a date
+     * @return full destination path including the sanitized filename
+     */
+    public Path resolveDestinationPath(MediaFile mediaFile, Path destinationRoot, String undatedFolder) {
+        LocalDateTime dateTime = mediaFile.dateTime();
+        Path destinationFolder;
+
+        if (dateTime == null) {
+            String folderName = (undatedFolder == null || undatedFolder.isEmpty()) ? "undated" : undatedFolder;
+            destinationFolder = destinationRoot.resolve(folderName);
+        } else {
+            int year = dateTime.getYear();
+            int month = dateTime.getMonthValue();
+
+            String folderName = mediaFile.mediaType() == MediaType.PHOTO
+                    ? syncProperties.photoFolder()
+                    : syncProperties.videoFolder();
+
+            destinationFolder = destinationRoot
+                    .resolve(String.valueOf(year))
+                    .resolve(String.format("%02d", month))
+                    .resolve(folderName);
+        }
+
+        if (mediaFile.whatsApp()) {
+            destinationFolder = destinationFolder.resolve(syncProperties.whatsAppFolder());
+        }
+
+        String sanitizedFilename = PathSanitizer.sanitizeFilename(mediaFile.fileName());
+        return destinationFolder.resolve(sanitizedFilename);
     }
 
     public CopyResult copy(MediaFile mediaFile, Path destinationRoot, String undatedFolder, String sourceHash) {
         try {
-            LocalDateTime dateTime = mediaFile.dateTime();
-            Path destinationFolder;
-
-            if (dateTime == null) {
-                String folderName = (undatedFolder == null || undatedFolder.isEmpty()) ? "undated" : undatedFolder;
-                destinationFolder = destinationRoot.resolve(folderName);
-            } else {
-                int year = dateTime.getYear();
-                int month = dateTime.getMonthValue();
-
-                String folderName = mediaFile.mediaType() == MediaType.PHOTO ? "Photos" : "Videos";
-
-                destinationFolder = destinationRoot
-                        .resolve(String.valueOf(year))
-                        .resolve(String.format("%02d", month))
-                        .resolve(folderName);
-            }
-
-            if (mediaFile.whatsApp()) {
-                destinationFolder = destinationFolder.resolve(WHATSAPP_FOLDER);
+            Path destinationPath = resolveDestinationPath(mediaFile, destinationRoot, undatedFolder);
+            Path destinationFolder = destinationPath.getParent();
+            if (destinationFolder == null) {
+                throw new IOException("Could not determine destination folder for " + destinationPath);
             }
 
             Files.createDirectories(destinationFolder);
-
-            Path destinationPath = destinationFolder.resolve(mediaFile.fileName());
 
             if (Files.exists(destinationPath)) {
                 return CopyResult.SKIPPED;
             }
 
             // Atomic copy implementation: Copy to temp file, verify, then move atomically
-            Path tempPath = destinationFolder.resolve(mediaFile.fileName() + ".tmp");
+            Path tempPath = destinationFolder.resolve(destinationPath.getFileName() + ".tmp");
             
             try {
                 // 1. Copy to temporary file

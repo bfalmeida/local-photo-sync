@@ -2,12 +2,14 @@ package com.github.bfalmeida.photosync;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * Main entry point for the Photosync application.
  */
 @SpringBootApplication
+@ConfigurationPropertiesScan
 @EnableScheduling
 public final class PhotosyncApplication {
 

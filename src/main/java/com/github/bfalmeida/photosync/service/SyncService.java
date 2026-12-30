@@ -1,13 +1,12 @@
 package com.github.bfalmeida.photosync.service;
 
+import com.github.bfalmeida.photosync.config.SyncProperties;
 import com.github.bfalmeida.photosync.model.CopyResult;
 import com.github.bfalmeida.photosync.model.MediaFile;
 import com.github.bfalmeida.photosync.model.SyncStatistics;
 import com.github.bfalmeida.photosync.model.SyncSettings;
-import com.github.bfalmeida.photosync.service.SyncEventBus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -20,10 +19,13 @@ import java.time.ZoneId;
 import java.util.Optional;
 import java.util.List;
 import java.util.ArrayList;
-import java.util.concurrent.*;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
-import com.github.bfalmeida.photosync.service.PathSanitizer;
-import com.github.bfalmeida.photosync.model.MediaType;
 
 @Service
 public class SyncService {
@@ -35,12 +37,8 @@ public class SyncService {
     private final FileCopyService fileCopyService;
     private final SyncStateRepository stateRepository;
     private final HashingService hashingService;
-    private final int threadCount;
     private final SyncEventBus eventBus;
-    private final String photoFolder;
-    private final String videoFolder;
-    private final String whatsAppFolder;
-    private final int threadPoolTimeoutMinutes;
+    private final SyncProperties syncProperties;
 
     @SuppressWarnings("EI_EXPOSE_REP2")
     public SyncService(MediaFileScanner mediaFileScanner,
@@ -50,11 +48,7 @@ public class SyncService {
                       SyncStateRepository stateRepository,
                       HashingService hashingService,
                       SyncEventBus eventBus,
-                      @Value("${sync.threads:4}") int threadCount,
-                      @Value("${sync.photo-folder:Photos}") String photoFolder,
-                      @Value("${sync.video-folder:Videos}") String videoFolder,
-                      @Value("${sync.whatsApp-folder:WhatsApp}") String whatsAppFolder,
-                      @Value("${sync.thread-pool-timeout-minutes:30}") int threadPoolTimeoutMinutes) {
+                      SyncProperties syncProperties) {
         this.mediaFileScanner = mediaFileScanner;
         this.filenameDateExtractor = filenameDateExtractor;
         this.exifMetadataService = exifMetadataService;
@@ -62,11 +56,7 @@ public class SyncService {
         this.stateRepository = stateRepository;
         this.hashingService = hashingService;
         this.eventBus = eventBus;
-        this.threadCount = threadCount;
-        this.photoFolder = photoFolder;
-        this.videoFolder = videoFolder;
-        this.whatsAppFolder = whatsAppFolder;
-        this.threadPoolTimeoutMinutes = threadPoolTimeoutMinutes;
+        this.syncProperties = syncProperties;
     }
 
     public SyncStatistics synchronize(SyncSettings settings) {
@@ -100,6 +90,7 @@ public class SyncService {
                 }
             }
 
+            int threadCount = syncProperties.threads();
             ThreadPoolExecutor executor = new ThreadPoolExecutor(
                 threadCount, threadCount, 0L, TimeUnit.MILLISECONDS,
                 new LinkedBlockingQueue<>(1000),
@@ -127,9 +118,10 @@ public class SyncService {
                 // Wait for all tasks to complete before shutdown - prevents race condition
                 for (Future<?> future : futures) {
                     try {
-                        future.get(threadPoolTimeoutMinutes, TimeUnit.MINUTES);
+                        future.get(syncProperties.taskTimeoutMinutes(), TimeUnit.MINUTES);
                     } catch (TimeoutException e) {
-                        LOG.error("Task timed out after {} minutes", threadPoolTimeoutMinutes);
+                        future.cancel(true);
+                        LOG.error("Task timed out after {} minutes", syncProperties.taskTimeoutMinutes(), e);
                     } catch (ExecutionException e) {
                         LOG.error("Task failed with exception", e.getCause());
                     }
@@ -238,10 +230,11 @@ public class SyncService {
                 }
             }
 
-            Path destinationPath = determineDestinationPath(file, dateTime, settings.destination(), settings.undatedFolder());
+            MediaFile fileWithDate = new MediaFile(file.path(), file.fileName(), file.mediaType(), dateTime, isWhatsApp);
+            Path destinationPath = fileCopyService.resolveDestinationPath(
+                    fileWithDate, settings.destination(), settings.undatedFolder());
 
             if (settings.execute()) {
-                MediaFile fileWithDate = new MediaFile(file.path(), file.fileName(), file.mediaType(), dateTime, isWhatsApp);
                 CopyResult result = fileCopyService.copy(fileWithDate, settings.destination(), settings.undatedFolder(), fileHash);
 
                 if (result == CopyResult.SUCCESS) {
@@ -302,9 +295,7 @@ public class SyncService {
                 }
             } else {
                 // Dry-run mode: persist state without executing copy
-                // Still compute destination path for metadata tracking
-                Path destPath = determineDestinationPath(file, dateTime, settings.destination(), settings.undatedFolder());
-                
+                // Destination path was already resolved above for metadata tracking
                 // Collect enhanced metadata
                 long fileSize = 0;
                 try {
@@ -321,7 +312,7 @@ public class SyncService {
                 if (settings.useValkey()) {
                     ValkeyResult<Void> processedResult = stateRepository.markAsProcessedWithMetadata(
                         settings.sessionId(), relativePath, fileHash,
-                        destPath.toString(), fileSize, createdDateTime, false);
+                        destinationPath.toString(), fileSize, createdDateTime, false);
                     if (processedResult.isFailure()) {
                         LOG.warn("Failed to mark dry-run as processed: {}", processedResult.getError().getMessage());
                     }
@@ -347,37 +338,6 @@ public class SyncService {
                 LOG.warn("Could not compute relative path for error reporting: {}", relEx.getMessage());
             }
         }
-    }
-
-    private Path determineDestinationPath(MediaFile file, LocalDateTime dateTime, Path destinationRoot, String undatedFolder) {
-        String folderName = (undatedFolder == null || undatedFolder.isEmpty()) ? "undated" : undatedFolder;
-        String typeFolder;
-        switch (file.mediaType()) {
-            case PHOTO -> typeFolder = photoFolder;
-            case VIDEO -> typeFolder = videoFolder;
-            case UNKNOWN -> typeFolder = videoFolder;  // UNKNOWN extensions default to Videos
-            default -> typeFolder = videoFolder;
-        }
-
-        // Sanitize filename to prevent path traversal attacks
-        String sanitizedFilename = PathSanitizer.sanitizeFilename(file.fileName());
-
-        if (dateTime == null) {
-            return destinationRoot.resolve(folderName).resolve(sanitizedFilename);
-        }
-
-        int year = dateTime.getYear();
-        int month = dateTime.getMonthValue();
-
-        Path path = destinationRoot.resolve(String.valueOf(year))
-                                  .resolve(String.format("%02d", month))
-                                  .resolve(typeFolder);
-
-        if (file.whatsApp()) {
-            path = path.resolve(whatsAppFolder);
-        }
-
-        return path.resolve(sanitizedFilename);
     }
 
     private LocalDateTime resolveDate(MediaFile mediaFile) {

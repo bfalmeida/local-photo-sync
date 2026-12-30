@@ -1,9 +1,16 @@
 spring:
-  scheduling:
-    enabled: false
+  application:
+    name: local-photo-sync
+  shell:
+    interactive:
+      enabled: true
+  banner:
+    location: classpath:banner.txt
+  main:
+    banner-mode: console
 
 valkey:
-  host: ${VALKEY_HOST:localhost}
+  host: ${VALKEY_HOST:127.0.0.1}
   port: ${VALKEY_PORT:6379}
   namespace: "local-photo-sync:"
 
@@ -11,8 +18,8 @@ sync:
   threads: 4
   photo-folder: Photos
   video-folder: Videos
-  whatsApp-folder: WhatsApp
-  thread-pool-timeout-minutes: 30
+  whatsapp-folder: WhatsApp
+  task-timeout-minutes: 120
 
 logging:
   level:
