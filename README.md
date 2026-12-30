@@ -201,6 +201,11 @@ Configuration is managed via `src/main/resources/application.yml` or environment
 | `valkey.port` | `6379` | Valkey/Redis port |
 | `valkey.timeout` | `2000` | Connection timeout (ms) |
 | `valkey.password` | *(empty)* | Authentication password (if enabled) |
+| `sync.threads` | `4` | Number of worker threads used during a sync |
+| `sync.photo-folder` | `Photos` | Destination folder name for photos |
+| `sync.video-folder` | `Videos` | Destination folder name for videos |
+| `sync.whatsapp-folder` | `WhatsApp` | Destination folder name for WhatsApp media |
+| `sync.task-timeout-minutes` | `120` | Maximum wait per file task before timing out |
 
 Environment variables take precedence (e.g., `VALKEY_HOST`, `VALKEY_PASSWORD`).
 

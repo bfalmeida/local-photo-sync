@@ -1,5 +1,6 @@
 package com.github.bfalmeida.photosync.service;
 
+import com.github.bfalmeida.photosync.config.SyncProperties;
 import com.github.bfalmeida.photosync.model.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,7 +25,8 @@ class FileCopyServiceTest {
     @BeforeEach
     void setUp() {
         hashingService = mock(HashingService.class);
-        fileCopyService = new FileCopyService(hashingService);
+        fileCopyService = new FileCopyService(hashingService,
+                new SyncProperties(4, "Photos", "Videos", "WhatsApp", 120));
     }
 
     @Test
@@ -114,5 +116,62 @@ class FileCopyServiceTest {
         fileCopyService.copy(mediaFile, destRoot, "undated", "hash");
 
         assertTrue(Files.exists(destRoot.resolve("2023/01/Photos/WhatsApp/wa.jpg")));
+    }
+
+    @Test
+    void testCopy_UsesConfiguredFolderNames() throws IOException {
+        SyncProperties customProperties = new SyncProperties(4, "Images", "Movies", "WA", 120);
+        FileCopyService customService = new FileCopyService(hashingService, customProperties);
+
+        Path sourceFolder = tempDir.resolve("source-custom");
+        Files.createDirectories(sourceFolder);
+        Path destRoot = tempDir.resolve("dest-custom");
+        Files.createDirectories(destRoot);
+
+        Path photoPath = sourceFolder.resolve("photo.jpg");
+        Files.writeString(photoPath, "photo");
+        Path videoPath = sourceFolder.resolve("video.mp4");
+        Files.writeString(videoPath, "video");
+        Path waPath = sourceFolder.resolve("wa.jpg");
+        Files.writeString(waPath, "wa");
+
+        MediaFile photo = new MediaFile(photoPath, "photo.jpg", MediaType.PHOTO,
+                LocalDateTime.of(2023, 1, 1, 0, 0), false);
+        MediaFile video = new MediaFile(videoPath, "video.mp4", MediaType.VIDEO,
+                LocalDateTime.of(2023, 1, 1, 0, 0), false);
+        MediaFile whatsApp = new MediaFile(waPath, "wa.jpg", MediaType.PHOTO,
+                LocalDateTime.of(2023, 1, 1, 0, 0), true);
+
+        when(hashingService.calculateHash(any())).thenReturn("hash");
+
+        assertEquals(CopyResult.SUCCESS, customService.copy(photo, destRoot, "undated", "hash"));
+        assertEquals(CopyResult.SUCCESS, customService.copy(video, destRoot, "undated", "hash"));
+        assertEquals(CopyResult.SUCCESS, customService.copy(whatsApp, destRoot, "undated", "hash"));
+
+        assertTrue(Files.exists(destRoot.resolve("2023/01/Images/photo.jpg")));
+        assertTrue(Files.exists(destRoot.resolve("2023/01/Movies/video.mp4")));
+        assertTrue(Files.exists(destRoot.resolve("2023/01/Images/WA/wa.jpg")));
+        assertFalse(Files.exists(destRoot.resolve("2023/01/Photos")));
+        assertFalse(Files.exists(destRoot.resolve("2023/01/Videos")));
+    }
+
+    @Test
+    void testResolveDestinationPath_UndatedUsesCustomFolder() {
+        Path destRoot = tempDir.resolve("dest-undated");
+        MediaFile undated = new MediaFile(tempDir.resolve("x.jpg"), "x.jpg", MediaType.PHOTO, null, false);
+
+        Path resolved = fileCopyService.resolveDestinationPath(undated, destRoot, "Review_Needed");
+
+        assertEquals(destRoot.resolve("Review_Needed").resolve("x.jpg"), resolved);
+    }
+
+    @Test
+    void testResolveDestinationPath_RejectsPathTraversalFilename() {
+        Path destRoot = tempDir.resolve("dest-traversal");
+        MediaFile malicious = new MediaFile(tempDir.resolve("evil.jpg"), "../evil.jpg", MediaType.PHOTO,
+                LocalDateTime.of(2023, 1, 1, 0, 0), false);
+
+        assertThrows(SecurityException.class,
+                () -> fileCopyService.resolveDestinationPath(malicious, destRoot, "undated"));
     }
 }
