@@ -174,4 +174,47 @@ class FileCopyServiceTest {
         assertThrows(SecurityException.class,
                 () -> fileCopyService.resolveDestinationPath(malicious, destRoot, "undated"));
     }
+
+    @Test
+    void testResolveDestinationPath_RejectsUndatedFolderTraversal() {
+        Path destRoot = tempDir.resolve("dest-undated-traversal");
+        MediaFile undated = new MediaFile(tempDir.resolve("x.jpg"), "x.jpg", MediaType.PHOTO, null, false);
+
+        assertThrows(SecurityException.class,
+                () -> fileCopyService.resolveDestinationPath(undated, destRoot, "../escape"));
+        assertThrows(SecurityException.class,
+                () -> fileCopyService.resolveDestinationPath(undated, destRoot, "nested/folder"));
+    }
+
+    @Test
+    void testResolveDestinationPath_TrimsUndatedFolder() {
+        Path destRoot = tempDir.resolve("dest-undated-trim");
+        MediaFile undated = new MediaFile(tempDir.resolve("x.jpg"), "x.jpg", MediaType.PHOTO, null, false);
+
+        Path resolved = fileCopyService.resolveDestinationPath(undated, destRoot, "  Review Needed  ");
+
+        assertEquals(destRoot.resolve("Review Needed").resolve("x.jpg"), resolved);
+    }
+
+    @Test
+    void testCopy_SucceedsWhenStaleTempFileExists() throws IOException {
+        Path sourceFolder = tempDir.resolve("source-stale-temp");
+        Files.createDirectories(sourceFolder);
+        Path sourceFile = sourceFolder.resolve("photo.jpg");
+        Files.writeString(sourceFile, "fresh content");
+
+        Path destRoot = tempDir.resolve("dest-stale-temp");
+        Path destinationFolder = destRoot.resolve("2023/01/Photos");
+        Files.createDirectories(destinationFolder);
+        Files.writeString(destinationFolder.resolve("photo.jpg.tmp"), "stale temp content");
+
+        MediaFile mediaFile = new MediaFile(sourceFile, "photo.jpg", MediaType.PHOTO,
+                LocalDateTime.of(2023, 1, 1, 0, 0), false);
+        when(hashingService.calculateHash(any())).thenReturn("hash");
+
+        CopyResult result = fileCopyService.copy(mediaFile, destRoot, "undated", "hash");
+
+        assertEquals(CopyResult.SUCCESS, result);
+        assertEquals("fresh content", Files.readString(destinationFolder.resolve("photo.jpg")));
+    }
 }
