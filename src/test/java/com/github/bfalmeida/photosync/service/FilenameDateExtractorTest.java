@@ -62,4 +62,18 @@ class FilenameDateExtractorTest {
         assertEquals(2023, result.get().year());
         assertEquals(12, result.get().month());
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "2023-13-01_12-00-00.jpg",
+        "2023-00-01_12-00-00.jpg",
+        "0000-05-01_12-00-00.jpg",
+        "IMG-20231301-WA1234.jpg",
+        "IMG_20231301_120000.jpg",
+        "VID_20230001_120000.jpg"
+    })
+    void testImpossibleDatesReturnEmpty(String filename) {
+        assertTrue(extractor.extract(filename).isEmpty(),
+                "Impossible date should be ignored: " + filename);
+    }
 }
