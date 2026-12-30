@@ -37,6 +37,7 @@ public class FilenameDateExtractor {
         return cache.computeIfAbsent(fileName, this::doExtract);
     }
 
+    @SuppressWarnings("PMD.UnusedPrivateMethod") // Used as method reference in extract()
     private Optional<DateInfo> doExtract(String fileName) {
         Matcher yyyyMmDdMatcher = YYYY_MM_DD_HH_MM_SS_PATTERN.matcher(fileName);
         if (yyyyMmDdMatcher.find()) {
