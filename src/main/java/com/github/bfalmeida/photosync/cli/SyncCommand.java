@@ -22,9 +22,11 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.Appender;
 import ch.qos.logback.core.FileAppender;
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Set;
 import java.util.Map;
 import java.util.List;
@@ -67,6 +69,7 @@ public class SyncCommand {
     ) {
         configureLogging(logLevel, logFile);
 
+        boolean effectiveUseValkey = false;
         if (!useValkey) {
             System.out.println("⚪ VALKEY STATUS: Disabled. Running in STATELESS MODE.");
         } else {
@@ -87,6 +90,7 @@ public class SyncCommand {
 
             if (isConnected) {
                 System.out.println("🟢 VALKEY STATUS: Connected. Host: " + connectionInfo + ". State persistence active.");
+                effectiveUseValkey = true;
             } else {
                 System.out.println("🔴 VALKEY STATUS: Disconnected. Host: " + connectionInfo + ". Running in STATELESS MODE.");
                 if (!connectionError.isEmpty()) {
@@ -130,7 +134,7 @@ public class SyncCommand {
             if (!willExecute) {
                 LOG.info("Running in dry-run mode. Use --execute to perform actual operations.");
             }
-            String pathPair = normalizedSource.toRealPath().toString() + "->" + normalizedDest.toRealPath().toString();
+            String pathPair = canonicalPath(normalizedSource).toString() + "->" + canonicalPath(normalizedDest).toString();
             String sessionId = java.util.UUID.nameUUIDFromBytes(pathPair.getBytes()).toString();
             SyncSettings settings = new SyncSettings(
                     normalizedSource,
@@ -140,7 +144,7 @@ public class SyncCommand {
                     skipUndated,
                     clearState,
                     sessionId,
-                    useValkey,
+                    effectiveUseValkey,
                     false,
                     resumeSession // use CLI flag for session resume
             );
@@ -364,6 +368,25 @@ public class SyncCommand {
 
         output.append("=== Health Check Complete ===\n");
         return output.toString();
+    }
+
+    /**
+     * Resolves a canonical path even when the leaf (and optionally some parents)
+     * do not exist yet, by resolving the nearest existing ancestor.
+     */
+    private static Path canonicalPath(Path path) throws IOException {
+        Path absolute = path.toAbsolutePath().normalize();
+        Path existing = absolute;
+        List<Path> missingParts = new ArrayList<>();
+        while (existing != null && !Files.exists(existing)) {
+            missingParts.add(0, existing.getFileName());
+            existing = existing.getParent();
+        }
+        Path canonical = existing != null ? existing.toRealPath() : absolute;
+        for (Path part : missingParts) {
+            canonical = canonical.resolve(part);
+        }
+        return canonical.normalize();
     }
 
     private void configureLogging(String logLevel, String logFile) {
