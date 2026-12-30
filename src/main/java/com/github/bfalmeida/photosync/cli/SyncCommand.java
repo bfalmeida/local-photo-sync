@@ -17,9 +17,6 @@ import org.springframework.shell.core.command.annotation.Option;
 import org.springframework.stereotype.Component;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.LoggerContext;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.FileAppender;
-import ch.qos.logback.core.encoder.LayoutWrappingEncoder;
 import java.io.File;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -27,15 +24,13 @@ import java.nio.file.Files;
 import java.text.DecimalFormat;
 import java.util.Set;
 import java.util.Map;
-import java.util.UUID;
 import java.util.List;
-import java.util.ArrayList;
 import com.github.bfalmeida.photosync.model.MediaFile;
 
 @Component
 public class SyncCommand {
 
-    private static final org.slf4j.Logger LOG = LoggerFactory.getLogger(SyncCommand.class);
+    private static final Logger LOG = LoggerFactory.getLogger(SyncCommand.class);
 
     private final MediaFileScanner mediaFileScanner;
     private final SyncService syncService;
