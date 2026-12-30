@@ -1,6 +1,5 @@
 package com.github.bfalmeida.photosync.service;
 
-import java.nio.file.Path;
 
 /**
  * Domain-level interface for managing synchronization state.

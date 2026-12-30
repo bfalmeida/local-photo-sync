@@ -4,11 +4,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
-import java.io.File;
 import java.nio.file.Path;
-import java.util.*;
-import dev.brachtendorf.jimagehash.hashAlgorithms.DifferenceHash;
-import dev.brachtendorf.jimagehash.hashAlgorithms.PerceptiveHash;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 @Service
 public class PerceptualHashService {

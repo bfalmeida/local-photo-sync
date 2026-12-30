@@ -3,13 +3,6 @@ package com.github.bfalmeida.photosync.service;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
-import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
-import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
-import java.util.Map;
-import java.util.Set;
-import java.util.Collections;
 
 public class ValkeyNamespaceVerification {
     public static void main(String[] args) {

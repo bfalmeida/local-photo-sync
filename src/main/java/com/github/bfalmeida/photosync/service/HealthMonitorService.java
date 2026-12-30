@@ -1,10 +1,8 @@
 package com.github.bfalmeida.photosync.service;
 
 import com.github.bfalmeida.photosync.model.HealthStatus;
-import com.github.bfalmeida.photosync.service.SyncEventBus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
