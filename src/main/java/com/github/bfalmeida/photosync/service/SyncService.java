@@ -144,6 +144,9 @@ public class SyncService {
                 String.format("Sync finished. Copied: %d, Skipped: %d, Errors: %d",
                 stats.getCopied(), stats.getSkipped(), stats.getErrors()));
         } catch (IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             LOG.error("Error during synchronization: {}", e.getMessage());
             stats.incrementErrors();
             eventBus.publish(SyncEventBus.EventType.ERROR, null, "Critical error: " + e.getMessage());
@@ -288,33 +291,17 @@ public class SyncService {
                         if (statResult.isFailure()) {
                             LOG.warn("Failed to increment stat: {}", statResult.getError().getMessage());
                         }
+                        ValkeyResult<Void> errorResult = stateRepository.markAsError(
+                                settings.sessionId(), relativePath, "File copy failed");
+                        if (errorResult.isFailure()) {
+                            LOG.warn("Failed to mark error in Valkey: {}", errorResult.getError().getMessage());
+                        }
                     }
                     eventBus.publishLog("Error: " + file.fileName());
                 }
             } else {
-                // Dry-run mode: persist state without executing copy
-                // Destination path was already resolved above for metadata tracking
-                // Collect enhanced metadata
-                long fileSize = 0;
-                try {
-                    fileSize = Files.size(file.path());
-                } catch (Exception ignored) {}
-                
-                Long createdDateTime = null;
-                try {
-                    if (dateTime != null) {
-                        createdDateTime = dateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
-                    }
-                } catch (Exception ignored) {}
-                
-                if (settings.useValkey()) {
-                    ValkeyResult<Void> processedResult = stateRepository.markAsProcessedWithMetadata(
-                        settings.sessionId(), relativePath, fileHash,
-                        destinationPath.toString(), fileSize, createdDateTime, false);
-                    if (processedResult.isFailure()) {
-                        LOG.warn("Failed to mark dry-run as processed: {}", processedResult.getError().getMessage());
-                    }
-                }
+                // Dry-run mode must not mark files as processed, otherwise a later
+                // --execute run with Valkey enabled would skip every previewed file.
                 stats.incrementCopied();
             }
         } catch (Exception e) {
