@@ -11,7 +11,7 @@ import com.github.bfalmeida.photosync.service.PerceptualHashService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.mockito.Mockito;
+import org.mockito.ArgumentCaptor;
 import static org.mockito.Mockito.*;
 
 import java.io.ByteArrayOutputStream;
@@ -81,6 +81,24 @@ class SyncCommandTest {
 
         assertTrue(result.contains("Error"));
         assertTrue(result.contains("Destination directory is required"));
+    }
+
+    @Test
+    void testSyncCommand_NonExistentDestinationSucceeds() throws IOException {
+        Path sourceDir = tempDir.resolve("source");
+        Path destDir = tempDir.resolve("new/nested/dest");
+        Files.createDirectories(sourceDir);
+
+        SyncStatistics mockStats = new SyncStatistics();
+        when(syncService.synchronize(any())).thenReturn(mockStats);
+
+        String result = syncCommand.sync(
+            sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, false, "INFO", null, false, false, 10
+        );
+
+        assertTrue(result.contains("Found"));
+        assertFalse(Files.exists(destDir));
+        verify(syncService).synchronize(any());
     }
 
     @Test
@@ -171,6 +189,9 @@ class SyncCommandTest {
 
             String output = outContent.toString();
             assertTrue(output.contains("VALKEY STATUS"));
+            ArgumentCaptor<SyncSettings> settingsCaptor = ArgumentCaptor.forClass(SyncSettings.class);
+            verify(syncService).synchronize(settingsCaptor.capture());
+            assertTrue(settingsCaptor.getValue().useValkey());
         } finally {
             System.setOut(originalOut);
         }
@@ -199,6 +220,9 @@ class SyncCommandTest {
             String output = outContent.toString();
             assertTrue(output.contains("VALKEY STATUS"));
             assertTrue(output.contains("STATELESS MODE"));
+            ArgumentCaptor<SyncSettings> settingsCaptor = ArgumentCaptor.forClass(SyncSettings.class);
+            verify(syncService).synchronize(settingsCaptor.capture());
+            assertFalse(settingsCaptor.getValue().useValkey());
         } finally {
             System.setOut(originalOut);
         }
