@@ -310,7 +310,7 @@ public class SyncCommand {
                                                 .append("... appears stale (started ").append(age / (60 * 60 * 1000)).append(" hours ago)\n");
                                     }
                                 } catch (NumberFormatException e) {
-                                    // Ignore parsing errors
+                                    LOG.debug("Ignoring invalid start time '{}' for session {}", startTimeStr, sessionId, e);
                                 }
                             }
                         } else {

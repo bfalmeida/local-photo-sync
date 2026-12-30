@@ -101,6 +101,8 @@ public class ExifMetadataService {
                 } catch (Exception e) {
                     // If writing EXIF fails (e.g., empty or corrupt file), still return
                     // the filename date so the file can be organized by its name.
+                    LOG.debug("Could not write EXIF date to {}; using filename date instead",
+                            mediaFile.path(), e);
                 }
             }
 
