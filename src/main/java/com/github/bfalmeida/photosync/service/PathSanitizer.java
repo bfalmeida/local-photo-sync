@@ -1,8 +1,9 @@
 package com.github.bfalmeida.photosync.service;
 
+import java.nio.charset.StandardCharsets;
+import java.net.URLDecoder;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.FileSystems;
 
 /**
  * Utility class for path sanitization to prevent path traversal attacks.
@@ -31,8 +32,8 @@ public final class PathSanitizer {
             throw new SecurityException("Base directory cannot be null");
         }
 
-        Path normalizedPath = path.normalize();
-        Path normalizedBase = baseDirectory.normalize().toAbsolutePath();
+        Path normalizedPath = path.toAbsolutePath().normalize();
+        Path normalizedBase = baseDirectory.toAbsolutePath().normalize();
 
         // Check if the normalized path starts with the base directory
         if (!normalizedPath.startsWith(normalizedBase)) {
@@ -60,17 +61,21 @@ public final class PathSanitizer {
 
         // Check for path traversal attempts
         String normalized = filename.replace('\\', '/');
-        if (normalized.contains("..") || 
-            normalized.contains("/") || 
-            normalized.contains("\\") ||
-            normalized.contains(FileSystems.getDefault().getSeparator())) {
+        if (normalized.contains("..") || normalized.contains("/")) {
             throw new SecurityException(
                 String.format("Invalid filename containing path traversal sequences: '%s'", filename)
             );
         }
 
-        // Additional check for URL encoded traversal attempts
-        String decoded = java.net.URLDecoder.decode(normalized, java.nio.charset.StandardCharsets.UTF_8);
+        // Additional check for URL encoded traversal attempts. A literal '%' that is
+        // not a valid percent-escape is allowed; URLDecoder rejects it with
+        // IllegalArgumentException, in which case the raw filename is checked.
+        String decoded;
+        try {
+            decoded = URLDecoder.decode(normalized, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            decoded = normalized;
+        }
         if (decoded.contains("..") || decoded.contains("/") || decoded.contains("\\")) {
             throw new SecurityException(
                 String.format("Invalid filename containing encoded path traversal: '%s'", filename)
@@ -78,6 +83,27 @@ public final class PathSanitizer {
         }
 
         return filename;
+    }
+
+    /**
+     * Validates a single folder name for use directly beneath a destination root.
+     *
+     * @param folderName the folder name to validate
+     * @return the trimmed folder name
+     * @throws SecurityException if the name is blank or contains path traversal
+     */
+    public static String validateFolderName(String folderName) {
+        if (folderName == null || folderName.isBlank()) {
+            throw new SecurityException("Folder name cannot be null or empty");
+        }
+        String trimmed = folderName.trim();
+        if (trimmed.equals(".") || trimmed.equals("..")
+                || trimmed.contains("/") || trimmed.contains("\\")) {
+            throw new SecurityException(
+                String.format("Invalid folder name containing path traversal sequences: '%s'", folderName)
+            );
+        }
+        return trimmed;
     }
 
     /**
@@ -107,8 +133,8 @@ public final class PathSanitizer {
     }
 
     /**
-     * Validates a destination path - creates if it doesn't exist, but ensures
-     * it doesn't escape the intended parent directory.
+     * Validates a destination path, which may not exist yet, and ensures it
+     * doesn't escape the intended parent directory.
      *
      * @param destString The destination path string
      * @param parentBase The parent directory that should contain the destination

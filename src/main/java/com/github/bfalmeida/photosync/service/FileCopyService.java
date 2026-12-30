@@ -42,7 +42,9 @@ public class FileCopyService {
         Path destinationFolder;
 
         if (dateTime == null) {
-            String folderName = (undatedFolder == null || undatedFolder.isEmpty()) ? "undated" : undatedFolder;
+            String folderName = (undatedFolder == null || undatedFolder.isBlank())
+                    ? "undated"
+                    : PathSanitizer.validateFolderName(undatedFolder);
             destinationFolder = destinationRoot.resolve(folderName);
         } else {
             int year = dateTime.getYear();
@@ -80,12 +82,14 @@ public class FileCopyService {
                 return CopyResult.SKIPPED;
             }
 
-            // Atomic copy implementation: Copy to temp file, verify, then move atomically
-            Path tempPath = destinationFolder.resolve(destinationPath.getFileName() + ".tmp");
-            
+            // Atomic copy implementation: Copy to unique temp file, verify, then move atomically.
+            // A unique temp name avoids collisions with stale temp files and concurrent workers.
+            Path tempPath = null;
             try {
+                tempPath = Files.createTempFile(destinationFolder, ".copy-", ".tmp");
                 // 1. Copy to temporary file
-                Files.copy(mediaFile.path(), tempPath, StandardCopyOption.COPY_ATTRIBUTES);
+                Files.copy(mediaFile.path(), tempPath,
+                        StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
 
                 // 2. Verify temp file checksum against source hash
                 String tempHash = hashingService.calculateHash(tempPath);
@@ -106,7 +110,13 @@ public class FileCopyService {
                 return CopyResult.SUCCESS;
             } catch (IOException e) {
                 LOG.error("IOException during file copy for {}: {}", mediaFile.fileName(), e.getMessage());
-                Files.deleteIfExists(tempPath);
+                if (tempPath != null) {
+                    try {
+                        Files.deleteIfExists(tempPath);
+                    } catch (IOException cleanupError) {
+                        LOG.warn("Failed to clean up temp file {}: {}", tempPath, cleanupError.getMessage());
+                    }
+                }
                 return CopyResult.ERROR;
             }
 
