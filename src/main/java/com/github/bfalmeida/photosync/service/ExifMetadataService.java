@@ -32,6 +32,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Date;
+import java.util.Objects;
 import java.util.Optional;
 
 @Component
@@ -44,8 +45,8 @@ public class ExifMetadataService {
     private final FilenameDateExtractor filenameDateExtractor;
 
     public ExifMetadataService(FilenameDateExtractor filenameDateExtractor) {
-        // Defensive copy: FilenameDateExtractor is mutable (has a mutable cache field)
-        this.filenameDateExtractor = new FilenameDateExtractor();
+        this.filenameDateExtractor = Objects.requireNonNull(
+                filenameDateExtractor, "filenameDateExtractor must not be null");
     }
 
     public Optional<LocalDateTime> readExifDate(MediaFile mediaFile) {

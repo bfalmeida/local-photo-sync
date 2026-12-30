@@ -13,6 +13,9 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class ExifMetadataServiceTest {
 
@@ -26,6 +29,30 @@ class ExifMetadataServiceTest {
     void setUp() {
         filenameDateExtractor = new FilenameDateExtractor();
         exifMetadataService = new ExifMetadataService(filenameDateExtractor);
+    }
+
+    @Test
+    void testConstructor_RejectsNullFilenameDateExtractor() {
+        assertThrows(NullPointerException.class, () -> new ExifMetadataService(null));
+    }
+
+    @Test
+    void testHarmonizeDate_UsesInjectedFilenameDateExtractor() throws IOException {
+        FilenameDateExtractor mockExtractor = mock(FilenameDateExtractor.class);
+        when(mockExtractor.extract("custom.jpg"))
+                .thenReturn(Optional.of(new FilenameDateExtractor.DateInfo(2020, 7, false)));
+        ExifMetadataService service = new ExifMetadataService(mockExtractor);
+
+        Path imagePath = tempDir.resolve("custom.jpg");
+        Files.writeString(imagePath, "not a real image");
+        MediaFile file = new MediaFile(imagePath, "custom.jpg", MediaType.PHOTO, null, false);
+
+        Optional<LocalDateTime> result = service.harmonizeDate(file);
+
+        assertTrue(result.isPresent());
+        assertEquals(2020, result.get().getYear());
+        assertEquals(7, result.get().getMonthValue());
+        verify(mockExtractor).extract("custom.jpg");
     }
 
     @Test

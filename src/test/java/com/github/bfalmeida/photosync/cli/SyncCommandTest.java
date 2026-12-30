@@ -351,6 +351,36 @@ class SyncCommandTest {
     }
 
     @Test
+    void testSyncCommand_LogFileWritesLogs() throws IOException {
+        Path sourceDir = tempDir.resolve("source");
+        Path destDir = tempDir.resolve("dest");
+        Files.createDirectories(sourceDir);
+        Files.createDirectories(destDir);
+        Path logFile = tempDir.resolve("logs/sync.log");
+
+        when(syncService.synchronize(any())).thenReturn(new SyncStatistics());
+
+        try {
+            String result = syncCommand.sync(
+                sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, false,
+                "INFO", logFile.toString(), false, false, 10
+            );
+
+            assertNotNull(result);
+            assertTrue(Files.exists(logFile), "Log file should be created");
+            String logContent = Files.readString(logFile);
+            assertTrue(logContent.contains("Sync command options received"),
+                    "Log file should contain application log output");
+        } finally {
+            // Detach the CLI appender so later tests are not affected.
+            syncCommand.sync(
+                sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, false,
+                "INFO", null, false, false, 10
+            );
+        }
+    }
+
+    @Test
     void testSyncCommand_SyncStatisticsToString() {
         SyncStatistics stats = new SyncStatistics();
         stats.incrementFound();
