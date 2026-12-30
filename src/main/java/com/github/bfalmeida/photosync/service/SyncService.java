@@ -110,7 +110,7 @@ public class SyncService {
                         processFile(file, settings, stats);
 
                         int current = processedCount.incrementAndGet();
-                        int percent = (int) ((current * 100L) / totalFiles);
+                        int percent = (int) (current * 100L / totalFiles);
                         eventBus.publishProgress(percent, stats.getCopied(), stats.getSkipped(), stats.getErrors());
                     }));
                 }
@@ -212,22 +212,20 @@ public class SyncService {
                 isWhatsApp = filenameDateOpt.get().whatsApp();
             }
 
-            if (dateTime == null) {
-                if (settings.skipUndated()) {
-                    LOG.debug("Skipping undated file: {}", file.fileName());
-                    stats.incrementSkipped();
-                    if (settings.useValkey()) {
-                        ValkeyResult<Void> statResult = stateRepository.incrementStat(settings.sessionId(), "skipped");
-                        if (statResult.isFailure()) {
-                            LOG.warn("Failed to increment stat: {}", statResult.getError().getMessage());
-                        }
-                        ValkeyResult<Void> skipResult = stateRepository.markAsSkipped(settings.sessionId(), relativePath, "Undated");
-                        if (skipResult.isFailure()) {
-                            LOG.warn("Failed to mark as skipped: {}", skipResult.getError().getMessage());
-                        }
+            if (dateTime == null && settings.skipUndated()) {
+                LOG.debug("Skipping undated file: {}", file.fileName());
+                stats.incrementSkipped();
+                if (settings.useValkey()) {
+                    ValkeyResult<Void> statResult = stateRepository.incrementStat(settings.sessionId(), "skipped");
+                    if (statResult.isFailure()) {
+                        LOG.warn("Failed to increment stat: {}", statResult.getError().getMessage());
                     }
-                    return;
+                    ValkeyResult<Void> skipResult = stateRepository.markAsSkipped(settings.sessionId(), relativePath, "Undated");
+                    if (skipResult.isFailure()) {
+                        LOG.warn("Failed to mark as skipped: {}", skipResult.getError().getMessage());
+                    }
                 }
+                return;
             }
 
             MediaFile fileWithDate = new MediaFile(file.path(), file.fileName(), file.mediaType(), dateTime, isWhatsApp);
