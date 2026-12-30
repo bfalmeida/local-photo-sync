@@ -129,7 +129,7 @@ class SyncServiceTest {
     }
 
     @Test
-    void testDryRunPersistsState() throws Exception {
+    void testDryRunDoesNotPersistProcessedState() throws Exception {
         Path source = tempDir.resolve("source");
         Path dest = tempDir.resolve("dest");
         Files.createDirectories(source);
@@ -153,8 +153,6 @@ class SyncServiceTest {
         when(stateService.updateSessionStatus(anyString(), anyString())).thenReturn(ValkeyResult.success(null));
         when(stateService.isProcessed(anyString(), anyString())).thenReturn(ValkeyResult.success(false));
         when(stateService.isDuplicate(anyString(), anyString())).thenReturn(ValkeyResult.success(false));
-        when(stateService.markAsProcessedWithMetadata(anyString(), anyString(), anyString(), 
-                                                      anyString(), anyLong(), anyLong(), anyBoolean())).thenReturn(ValkeyResult.success(null));
         when(hashing.calculateHash(any())).thenReturn(fileHash);
         when(extractor.extract(anyString())).thenReturn(Optional.of(new FilenameDateExtractor.DateInfo(2023, 1, false)));
 
@@ -163,9 +161,86 @@ class SyncServiceTest {
         // Dry-run should increment copied count
         assertEquals(1, stats.getCopied(), "Dry-run should count file as copied");
 
-        // Verify state persistence was called even in dry-run mode
-        verify(stateService).markAsProcessedWithMetadata(eq("dry-run-test"), anyString(), eq(fileHash),
-                                                         eq(expectedDestination.toString()), anyLong(), anyLong(), anyBoolean());
+        // Dry-run must not mark files as processed, or a later execute run would skip them
+        verify(stateService, never()).markAsProcessedWithMetadata(anyString(), anyString(), anyString(),
+                anyString(), any(), any(), anyBoolean());
+        verify(copy, never()).copy(any(), any(), any(), anyString());
+    }
+
+    @Test
+    void testExecute_CopyErrorRecordsValkeyError() throws Exception {
+        Path source = tempDir.resolve("source");
+        Path dest = tempDir.resolve("dest");
+        Files.createDirectories(source);
+        Files.createDirectories(dest);
+
+        Path imagePath = source.resolve("IMG_20230101_120000.jpg");
+        Files.writeString(imagePath, "test content");
+        MediaFile testFile = new MediaFile(imagePath, "IMG_20230101_120000.jpg", MediaType.PHOTO, null, false);
+
+        SyncSettings settings = new SyncSettings(source, dest, true, "undated", false, false,
+                "copy-error-session", true, false, false);
+        Path expectedDestination = dest.resolve("2023/01/Photos/IMG_20230101_120000.jpg");
+        when(scanner.scanToList(source)).thenReturn(List.of(testFile));
+        when(extractor.extract(anyString())).thenReturn(Optional.of(new FilenameDateExtractor.DateInfo(2023, 1, false)));
+        when(copy.resolveDestinationPath(any(), any(), any())).thenReturn(expectedDestination);
+        when(copy.copy(any(), any(), any(), anyString())).thenReturn(com.github.bfalmeida.photosync.model.CopyResult.ERROR);
+        when(hashing.calculateHash(any())).thenReturn("hash-error");
+        when(stateService.createSession(anyString(), anyString(), anyString(), anyBoolean()))
+                .thenReturn(ValkeyResult.success(null));
+        when(stateService.isProcessed(anyString(), anyString())).thenReturn(ValkeyResult.success(false));
+        when(stateService.isDuplicate(anyString(), anyString())).thenReturn(ValkeyResult.success(false));
+        when(stateService.incrementStat(anyString(), anyString())).thenReturn(ValkeyResult.success(null));
+        when(stateService.markAsError(anyString(), anyString(), anyString())).thenReturn(ValkeyResult.success(null));
+        when(stateService.updateSessionStatus(anyString(), anyString())).thenReturn(ValkeyResult.success(null));
+
+        SyncStatistics stats = service.synchronize(settings);
+
+        assertEquals(1, stats.getErrors());
+        verify(stateService).markAsError(eq("copy-error-session"), anyString(), eq("File copy failed"));
+    }
+
+    @Test
+    void testSynchronize_RestoresInterruptFlag() throws Exception {
+        Path source = tempDir.resolve("source");
+        Path dest = tempDir.resolve("dest");
+        Files.createDirectories(source);
+        Files.createDirectories(dest);
+        Path imagePath = source.resolve("photo.jpg");
+        Files.writeString(imagePath, "test content");
+        MediaFile testFile = new MediaFile(imagePath, "photo.jpg", MediaType.PHOTO, null, false);
+
+        java.util.concurrent.CountDownLatch workerStarted = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch releaseWorker = new java.util.concurrent.CountDownLatch(1);
+        when(scanner.scanToList(source)).thenReturn(List.of(testFile));
+        when(hashing.calculateHash(any())).thenAnswer(invocation -> {
+            workerStarted.countDown();
+            releaseWorker.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            return "hash";
+        });
+
+        Thread testThread = Thread.currentThread();
+        Thread interrupter = new Thread(() -> {
+            try {
+                if (workerStarted.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                    Thread.sleep(50);
+                    testThread.interrupt();
+                }
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            } finally {
+                releaseWorker.countDown();
+            }
+        });
+        interrupter.start();
+        try {
+            service.synchronize(new SyncSettings(source, dest, true, "undated", false, false,
+                    "interrupt-session", false, false, false));
+            assertTrue(Thread.currentThread().isInterrupted(), "Interrupt flag should be restored");
+        } finally {
+            Thread.interrupted();
+            interrupter.join(5000);
+        }
     }
 
     @Test
