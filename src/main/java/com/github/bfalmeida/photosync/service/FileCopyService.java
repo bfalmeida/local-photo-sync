@@ -65,7 +65,7 @@ public class FileCopyService {
         }
 
         String sanitizedFilename = PathSanitizer.sanitizeFilename(mediaFile.fileName());
-        return destinationFolder.resolve(sanitizedFilename);
+        return PathSanitizer.validateWithinBase(destinationFolder.resolve(sanitizedFilename), destinationRoot);
     }
 
     public CopyResult copy(MediaFile mediaFile, Path destinationRoot, String undatedFolder, String sourceHash) {

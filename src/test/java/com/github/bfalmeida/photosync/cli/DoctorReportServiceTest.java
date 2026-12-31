@@ -48,4 +48,21 @@ class DoctorReportServiceTest {
         assertFalse(report.contains(unexpected), "Report should not contain: " + unexpected);
         assertTrue(report.contains("Health Check Complete"));
     }
+
+    @Test
+    void reportAcceptsDestinationOutsideSourceParent() throws IOException {
+        Path source = tempDir.resolve("rootA/source");
+        Path destination = tempDir.resolve("rootB/destination");
+        Files.createDirectories(source);
+        Files.createDirectories(destination);
+        SyncStateRepository repository = mock(SyncStateRepository.class);
+        when(repository.ping()).thenReturn(ValkeyResult.failure(ValkeyError.CONNECTION_FAILED));
+
+        String report = new DoctorReportService(repository)
+                .generateReport(source.toString(), destination.toString());
+
+        assertTrue(report.contains("Destination directory: " + destination));
+        assertFalse(report.contains("Destination directory: " + destination + "\n   \u21b3 Error:"));
+        assertTrue(report.contains("Writable:"));
+    }
 }

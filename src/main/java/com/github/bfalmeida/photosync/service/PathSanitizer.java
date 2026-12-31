@@ -2,6 +2,8 @@ package com.github.bfalmeida.photosync.service;
 
 import java.nio.charset.StandardCharsets;
 import java.net.URLDecoder;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
@@ -133,35 +135,45 @@ public final class PathSanitizer {
     }
 
     /**
-     * Validates a destination path, which may not exist yet, and ensures it
-     * doesn't escape the intended parent directory.
+     * Validates an independent destination root path. The destination may live
+     * anywhere the user can write (another drive, NAS mount, etc.); traversal
+     * protection for generated child paths is applied separately with
+     * {@link #validateWithinBase(Path, Path)}.
      *
      * @param destString The destination path string
-     * @param parentBase The parent directory that should contain the destination
-     * @return The validated destination path
-     * @throws SecurityException if the path attempts to escape the parent base
+     * @return The normalized, absolute destination path
+     * @throws SecurityException if the path is blank, invalid, not a directory,
+     *         or its nearest existing ancestor is not writable
      */
-    public static Path validateDestination(String destString, Path parentBase) {
+    public static Path validateDestination(String destString) {
         if (destString == null || destString.isBlank()) {
             throw new SecurityException("Destination path cannot be null or empty");
         }
 
-        Path dest = Paths.get(destString).toAbsolutePath().normalize();
-        Path parent = parentBase.toAbsolutePath().normalize();
-
-        // If destination already exists, validate it's within parent
-        if (java.nio.file.Files.exists(dest)) {
-            return validateWithinBase(dest, parent);
+        Path dest;
+        try {
+            dest = Paths.get(destString).toAbsolutePath().normalize();
+        } catch (InvalidPathException e) {
+            throw new SecurityException("Invalid destination path: " + destString, e);
         }
 
-        // If destination doesn't exist, check if its parent is within base
-        Path destParent = dest.getParent();
-        if (destParent == null) {
+        if (Files.exists(dest) && !Files.isDirectory(dest)) {
+            throw new SecurityException("Destination path exists but is not a directory: " + destString);
+        }
+
+        Path existingAncestor = dest;
+        while (existingAncestor != null && !Files.exists(existingAncestor)) {
+            existingAncestor = existingAncestor.getParent();
+        }
+        if (existingAncestor == null) {
             throw new SecurityException("Invalid destination path: " + destString);
         }
-
-        // Validate the parent directory is within base
-        validateWithinBase(destParent, parent);
+        if (!Files.isDirectory(existingAncestor)) {
+            throw new SecurityException("Destination parent is not a directory: " + existingAncestor);
+        }
+        if (!Files.isWritable(existingAncestor)) {
+            throw new SecurityException("Destination is not writable: " + destString);
+        }
 
         return dest;
     }

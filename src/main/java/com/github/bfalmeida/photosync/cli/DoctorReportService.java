@@ -104,8 +104,7 @@ public class DoctorReportService {
         }
         if (validatedSource != null) {
             try {
-                Path validatedDestination = PathSanitizer.validateDestination(destination,
-                        validatedSource.getParent() != null ? validatedSource.getParent() : validatedSource);
+                Path validatedDestination = PathSanitizer.validateDestination(destination);
                 output.append("   🟢 Destination directory: ").append(destination).append("\n");
                 output.append("   \u21b3 Exists: ");
                 File destFile = new File(destination);

@@ -125,7 +125,7 @@ public class SyncCommand {
             if (destFile.exists() && !destFile.isDirectory()) {
                 return "Error: Destination path exists but is not a directory.";
             }
-            Path normalizedDest = PathSanitizer.validateDestination(destination, normalizedSource.getParent() != null ? normalizedSource.getParent() : normalizedSource);
+            Path normalizedDest = PathSanitizer.validateDestination(destination);
 
             boolean willExecute = execute && !dryRun;
             if (!willExecute) {
