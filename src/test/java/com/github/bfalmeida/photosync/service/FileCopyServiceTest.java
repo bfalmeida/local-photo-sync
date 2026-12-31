@@ -217,4 +217,74 @@ class FileCopyServiceTest {
         assertEquals(CopyResult.SUCCESS, result);
         assertEquals("fresh content", Files.readString(destinationFolder.resolve("photo.jpg")));
     }
+
+    @Test
+    void testCopy_ReturnsErrorAndCleansTemp_WhenHashingThrowsRuntimeException() throws IOException {
+        Path sourceFolder = tempDir.resolve("source-runtime-hash");
+        Files.createDirectories(sourceFolder);
+        Path sourceFile = sourceFolder.resolve("photo.jpg");
+        Files.writeString(sourceFile, "content");
+        Path destRoot = tempDir.resolve("dest-runtime-hash");
+        MediaFile mediaFile = new MediaFile(sourceFile, "photo.jpg", MediaType.PHOTO,
+                LocalDateTime.of(2023, 1, 1, 0, 0), false);
+        when(hashingService.calculateHash(any())).thenThrow(new RuntimeException("hashing failed"));
+
+        CopyResult result = fileCopyService.copy(mediaFile, destRoot, "undated", "hash");
+
+        assertEquals(CopyResult.ERROR, result);
+        Path destinationFolder = destRoot.resolve("2023/01/Photos");
+        assertTrue(Files.exists(destinationFolder));
+        try (var files = Files.list(destinationFolder)) {
+            assertTrue(files.noneMatch(path -> path.getFileName().toString().startsWith(".copy-")));
+        }
+        assertFalse(Files.exists(destinationFolder.resolve("photo.jpg")));
+    }
+
+    @Test
+    void testSafeMoveFallback_CleansDestinationAndTemp_WhenHashingThrowsRuntimeException() throws IOException {
+        Path destFolder = tempDir.resolve("dest-fallback-runtime");
+        Files.createDirectories(destFolder);
+        Path tempFile = Files.createTempFile(destFolder, ".copy-", ".tmp");
+        Files.writeString(tempFile, "content");
+        Path destination = destFolder.resolve("photo.jpg");
+        when(hashingService.calculateHash(any())).thenThrow(new RuntimeException("hashing failed"));
+
+        assertThrows(IOException.class,
+                () -> fileCopyService.safeMoveFallback(tempFile, destination, "hash"));
+
+        assertFalse(Files.exists(destination));
+        assertFalse(Files.exists(tempFile));
+    }
+
+    @Test
+    void testSafeMoveFallback_DeletesDestinationAndTemp_OnHashMismatch() throws IOException {
+        Path destFolder = tempDir.resolve("dest-fallback-mismatch");
+        Files.createDirectories(destFolder);
+        Path tempFile = Files.createTempFile(destFolder, ".copy-", ".tmp");
+        Files.writeString(tempFile, "content");
+        Path destination = destFolder.resolve("photo.jpg");
+        when(hashingService.calculateHash(any())).thenReturn("wrong-hash");
+
+        assertThrows(IOException.class,
+                () -> fileCopyService.safeMoveFallback(tempFile, destination, "expected-hash"));
+
+        assertFalse(Files.exists(destination));
+        assertFalse(Files.exists(tempFile));
+    }
+
+    @Test
+    void testSafeMoveFallback_MovesFileAndDeletesTemp_OnSuccess() throws IOException {
+        Path destFolder = tempDir.resolve("dest-fallback-success");
+        Files.createDirectories(destFolder);
+        Path tempFile = Files.createTempFile(destFolder, ".copy-", ".tmp");
+        Files.writeString(tempFile, "content");
+        Path destination = destFolder.resolve("photo.jpg");
+        when(hashingService.calculateHash(any())).thenReturn("matching-hash");
+
+        fileCopyService.safeMoveFallback(tempFile, destination, "matching-hash");
+
+        assertTrue(Files.exists(destination));
+        assertEquals("content", Files.readString(destination));
+        assertFalse(Files.exists(tempFile));
+    }
 }
