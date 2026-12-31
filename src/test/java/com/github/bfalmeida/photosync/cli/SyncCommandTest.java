@@ -434,4 +434,18 @@ class SyncCommandTest {
 
         assertTrue(result.contains("Error:"));
     }
+
+    @Test
+    void testSyncCommand_InvalidDupeThresholdReturnsError() {
+        String tooLow = syncCommand.sync(
+            "/source", "/dest", false, true, "undated", false, false, false, "INFO", null, false, false, -1
+        );
+        String tooHigh = syncCommand.sync(
+            "/source", "/dest", false, true, "undated", false, false, false, "INFO", null, false, false, 65
+        );
+
+        assertTrue(tooLow.contains("--dupe-threshold must be between 0 and 64"));
+        assertTrue(tooHigh.contains("--dupe-threshold must be between 0 and 64"));
+        verifyNoInteractions(syncService);
+    }
 }
