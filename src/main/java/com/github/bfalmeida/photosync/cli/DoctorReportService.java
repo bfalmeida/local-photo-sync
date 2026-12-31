@@ -1,15 +1,14 @@
 package com.github.bfalmeida.photosync.cli;
 
-import com.github.bfalmeida.photosync.service.PathSanitizer;
 import com.github.bfalmeida.photosync.service.SyncStateRepository;
 import com.github.bfalmeida.photosync.service.ValkeyResult;
 import com.github.bfalmeida.photosync.service.ValkeyStateService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Map;
@@ -35,11 +34,9 @@ public class DoctorReportService {
 
         appendValkeyConnectionStatus(output);
 
-        Path validatedSource = null;
-        Path validatedDestination = null;
         output.append("2. PATH PERMISSIONS CHECK\n");
-        validatedSource = appendSourceCheck(output, source);
-        validatedDestination = appendDestinationCheck(output, destination, validatedSource);
+        Path validatedSource = appendSourceCheck(output, source);
+        Path validatedDestination = appendDestinationCheck(output, destination);
 
         appendValkeyStateHealth(output, validatedSource, validatedDestination);
         appendCaseSensitivityCheck(output);
@@ -66,7 +63,7 @@ public class DoctorReportService {
             } else {
                 String errorMsg = pingResult.isFailure()
                         ? pingResult.getError().getCode() + ": " + pingResult.getError().getMessage()
-                        : "Unknown error";
+                        : "Valkey ping returned false";
                 output.append("   🔴 STATUS: Disconnected\n");
                 output.append("   \u21b3 Error: ").append(errorMsg).append("\n");
                 output.append("   \u21b3 Host: ").append(stateRepository.getConnectionInfo()).append("\n");
@@ -83,88 +80,114 @@ public class DoctorReportService {
             output.append("   ⚪ Source directory: Not specified\n\n");
             return null;
         }
+        Path sourcePath;
         try {
-            Path validatedSource = PathSanitizer.validateDirectory(source);
-            output.append("   🟢 Source directory: ").append(source).append("\n");
-            output.append("   \u21b3 Exists: Yes\n");
-            output.append("   \u21b3 Is directory: Yes\n");
-            output.append("   \u21b3 Readable: Yes\n\n");
-            return validatedSource;
-        } catch (SecurityException e) {
-            output.append("   🔴 Source directory: ").append(source).append("\n");
-            output.append("   \u21b3 Error: ").append(e.getMessage()).append("\n\n");
+            sourcePath = Paths.get(source).toAbsolutePath().normalize();
+        } catch (InvalidPathException | SecurityException e) {
+            appendPathError(output, "Source directory", source, "Invalid path - " + e.getMessage());
             return null;
         }
+
+        if (!Files.exists(sourcePath)) {
+            appendPathError(output, "Source directory", source, "Directory does not exist");
+            return null;
+        }
+        if (!Files.isDirectory(sourcePath)) {
+            appendPathError(output, "Source directory", source, "Path is not a directory");
+            return null;
+        }
+        boolean readable = Files.isReadable(sourcePath);
+        output.append("   ").append(readable ? "🟢" : "🔴")
+                .append(" Source directory: ").append(source).append("\n");
+        output.append("   \u21b3 Exists: Yes\n");
+        output.append("   \u21b3 Is directory: Yes\n");
+        output.append("   \u21b3 Readable: ").append(readable ? "Yes" : "No").append("\n");
+        if (!readable) {
+            output.append("   \u21b3 Error: Source directory is not readable\n");
+        }
+        output.append("\n");
+        return readable ? sourcePath : null;
     }
 
-    private Path appendDestinationCheck(StringBuilder output, String destination, Path validatedSource) {
+    private Path appendDestinationCheck(StringBuilder output, String destination) {
         if (destination == null || destination.isBlank()) {
             output.append("   ⚪ Destination directory: Not specified\n\n");
             return null;
         }
-        if (validatedSource != null) {
-            try {
-                Path validatedDestination = PathSanitizer.validateDestination(destination,
-                        validatedSource.getParent() != null ? validatedSource.getParent() : validatedSource);
-                output.append("   🟢 Destination directory: ").append(destination).append("\n");
-                output.append("   \u21b3 Exists: ");
-                File destFile = new File(destination);
-                output.append(destFile.exists() ? "Yes" : "No (will be created if needed)").append("\n");
-                output.append("   \u21b3 Is directory: ")
-                        .append(destFile.exists() && destFile.isDirectory() ? "Yes" : "No").append("\n");
-                output.append("   \u21b3 Writable: Assuming yes if parent directory is accessible\n\n");
-                return validatedDestination;
-            } catch (SecurityException e) {
-                output.append("   🔴 Destination directory: ").append(destination).append("\n");
-                output.append("   \u21b3 Error: ").append(e.getMessage()).append("\n\n");
-                return null;
-            }
-        }
+        Path destPath;
         try {
-            Path tempDest = Paths.get(destination).toAbsolutePath().normalize();
-            if (Files.exists(tempDest)) {
-                if (Files.isDirectory(tempDest)) {
-                    output.append("   🟢 Destination directory: ").append(destination).append("\n");
-                    output.append("   \u21b3 Exists: Yes\n");
-                    output.append("   \u21b3 Is directory: Yes\n");
-                    output.append("   \u21b3 Writable: Assuming yes\n\n");
-                    return tempDest;
-                }
-                output.append("   🔴 Destination directory: ").append(destination).append("\n");
-                output.append("   \u21b3 Error: Path exists but is not a directory\n\n");
-                return null;
-            }
-            output.append("   🟡 Destination directory: ").append(destination).append("\n");
-            output.append("   \u21b3 Exists: No (would need to be created)\n");
-            output.append("   \u21b3 Note: Parent directory must be writable for creation\n\n");
-            return tempDest;
-        } catch (Exception e) {
-            output.append("   🔴 Destination directory: ").append(destination).append("\n");
-            output.append("   \u21b3 Error: Invalid path - ").append(e.getMessage()).append("\n\n");
+            destPath = Paths.get(destination).toAbsolutePath().normalize();
+        } catch (InvalidPathException | SecurityException e) {
+            appendPathError(output, "Destination directory", destination, "Invalid path - " + e.getMessage());
             return null;
         }
+
+        if (Files.exists(destPath)) {
+            if (!Files.isDirectory(destPath)) {
+                appendPathError(output, "Destination directory", destination,
+                        "Path exists but is not a directory");
+                return null;
+            }
+            boolean writable = Files.isWritable(destPath);
+            output.append("   ").append(writable ? "🟢" : "🔴")
+                    .append(" Destination directory: ").append(destination).append("\n");
+            output.append("   \u21b3 Exists: Yes\n");
+            output.append("   \u21b3 Is directory: Yes\n");
+            output.append("   \u21b3 Writable: ").append(writable ? "Yes" : "No").append("\n");
+            if (!writable) {
+                output.append("   \u21b3 Error: Destination directory is not writable\n");
+            }
+            output.append("\n");
+            return writable ? destPath : null;
+        }
+
+        Path ancestor = destPath.getParent();
+        while (ancestor != null && !Files.exists(ancestor)) {
+            ancestor = ancestor.getParent();
+        }
+        if (ancestor == null || !Files.isDirectory(ancestor) || !Files.isWritable(ancestor)) {
+            String reason = ancestor == null
+                    ? "No existing parent directory"
+                    : "Parent directory is not writable: " + ancestor;
+            appendPathError(output, "Destination directory", destination, reason);
+            return null;
+        }
+
+        output.append("   🟡 Destination directory: ").append(destination).append("\n");
+        output.append("   \u21b3 Exists: No (will be created if needed)\n");
+        output.append("   \u21b3 Writable: Yes (parent ").append(ancestor).append(" is writable)\n");
+        output.append("   \u21b3 Note: Missing directories will be created during sync\n\n");
+        return destPath;
+    }
+
+    private void appendPathError(StringBuilder output, String label, String path, String message) {
+        output.append("   🔴 ").append(label).append(": ").append(path).append("\n");
+        output.append("   \u21b3 Error: ").append(message).append("\n\n");
     }
 
     private void appendValkeyStateHealth(StringBuilder output, Path validatedSource,
                                          Path validatedDestination) {
-        if (validatedSource == null || validatedDestination == null || stateRepository == null) {
+        output.append("3. VALKEY STATE HEALTH\n");
+        if (stateRepository == null) {
+            output.append("   ⚪ Skipped - no state repository configured\n\n");
+            return;
+        }
+        if (validatedSource == null || validatedDestination == null) {
+            output.append("   ⚪ Skipped - source/destination not validated\n\n");
             return;
         }
         try {
             ValkeyResult<Boolean> pingCheck = stateRepository.ping();
             if (pingCheck.isSuccess() && Boolean.TRUE.equals(pingCheck.getValue())) {
-                output.append("3. VALKEY STATE HEALTH\n");
                 if (stateRepository instanceof ValkeyStateService valkeyService) {
                     appendSessions(output, valkeyService);
                 }
                 output.append("   ℹ️  Detailed file orphan/unindexed checks require an active sync session\n");
                 output.append("   ℹ️  Run a sync operation first, then use doctor to check that session's state\n\n");
             } else {
-                output.append("3. VALKEY STATE HEALTH\n");
                 output.append("   🔴 Skipped - Valkey not connected\n\n");
             }
         } catch (Exception e) {
-            output.append("3. VALKEY STATE HEALTH\n");
             output.append("   🔴 Error checking Valkey state: ").append(e.getMessage()).append("\n\n");
         }
     }
@@ -180,6 +203,9 @@ public class DoctorReportService {
         long now = System.currentTimeMillis();
         for (String sessionId : sessionIds) {
             Map<String, String> metadata = valkeyService.getSessionMetadata(sessionId);
+            if (metadata == null) {
+                metadata = Map.of();
+            }
             String status = metadata.getOrDefault("status", "UNKNOWN");
             String startTimeStr = metadata.getOrDefault("startTime", "0");
             try {
@@ -226,8 +252,7 @@ public class DoctorReportService {
         try {
             Path mixedCase = probeDir.resolve("CaseProbe.tmp");
             Files.createFile(mixedCase);
-            boolean caseSensitive = !Files.exists(probeDir.resolve("caseprobe.tmp"));
-            return caseSensitive;
+            return !Files.exists(probeDir.resolve("caseprobe.tmp"));
         } finally {
             Files.deleteIfExists(probeDir.resolve("caseprobe.tmp"));
             Files.deleteIfExists(probeDir.resolve("CaseProbe.tmp"));
