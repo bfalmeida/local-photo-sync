@@ -27,7 +27,8 @@ public interface SyncStateRepository {
     ValkeyResult<Boolean> isProcessed(String sessionId, String relativePath);
 
     /**
-     * Marks a file as processed to avoid duplicates.
+     * Marks a file as processed and records its hash in the session's hash set
+     * so repeated content within the session can be detected.
      * @return ValkeyResult with success status and error code on failure
      */
     ValkeyResult<Void> markAsProcessed(String sessionId, String relativePath, String fileHash);
@@ -65,7 +66,8 @@ public interface SyncStateRepository {
     String getConnectionInfo();
 
     /**
-     * Checks if a file hash already exists globally across all sessions.
+     * Checks if a file hash has already been recorded for the given session.
+     * Implementations may scope this lookup to that session's hash set.
      * @return ValkeyResult with boolean indicating duplicate status
      */
     ValkeyResult<Boolean> isDuplicate(String sessionId, String fileHash);
