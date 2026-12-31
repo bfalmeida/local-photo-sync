@@ -36,8 +36,7 @@ public class ValkeyStateService implements SyncStateRepository {
         if (redisTemplate == null) {
             throw new IllegalArgumentException("redisTemplate must not be null");
         }
-        // Defensive copy to prevent external mutation of the stored reference
-        this.redisTemplate = new StringRedisTemplate(redisTemplate.getConnectionFactory());
+        this.redisTemplate = redisTemplate;
         log.info("Valkey state service initialized using Spring Data Redis with namespace: {}", this.rootPrefix);
     }
 
