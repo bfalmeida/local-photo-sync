@@ -48,9 +48,18 @@ class FilenameDateExtractorTest {
 
     @Test
     void testNullOrEmptyInput() {
+        assertTrue(extractor.extract(null).isEmpty());
         assertTrue(extractor.extract("").isEmpty());
-        // Depending on implementation, null might throw NPE or return empty. 
-        // If it's a professional product, it should handle null.
+    }
+
+    @Test
+    void testDateInfoRecordAndYearMonth() {
+        FilenameDateExtractor.DateInfo dateInfo = new FilenameDateExtractor.DateInfo(2023, 5, true);
+
+        assertEquals(2023, dateInfo.year());
+        assertEquals(5, dateInfo.month());
+        assertTrue(dateInfo.whatsApp());
+        assertEquals(java.time.YearMonth.of(2023, 5), dateInfo.yearMonth());
     }
 
     @Test
