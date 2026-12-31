@@ -253,7 +253,7 @@ public class SyncService {
                     Long createdDateTime = null;
                     try {
                         if (dateTime != null) {
-                            createdDateTime = dateTime.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+                            createdDateTime = dateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
                         }
                     } catch (Exception ignored) {}
                     
