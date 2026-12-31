@@ -111,6 +111,10 @@ public class SyncCommand {
             return "Error: Cannot use both --resume-session and --clear-state flags together.";
         }
 
+        if (dupeThreshold < 0 || dupeThreshold > 64) {
+            return "Error: --dupe-threshold must be between 0 and 64.";
+        }
+
         if (source == null || source.isBlank()) {
             return "Error: Source directory is required.";
         }
