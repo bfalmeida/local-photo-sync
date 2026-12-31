@@ -14,6 +14,7 @@ import org.apache.commons.imaging.common.ImageMetadata;
 import org.apache.commons.imaging.formats.jpeg.JpegImageMetadata;
 import org.apache.commons.imaging.formats.jpeg.exif.ExifRewriter;
 import org.apache.commons.imaging.formats.tiff.TiffImageMetadata;
+import org.apache.commons.imaging.formats.tiff.constants.ExifTagConstants;
 import org.apache.commons.imaging.formats.tiff.constants.TiffTagConstants;
 import org.apache.commons.imaging.formats.tiff.write.TiffOutputDirectory;
 import org.apache.commons.imaging.formats.tiff.write.TiffOutputSet;
@@ -74,57 +75,41 @@ public class ExifMetadataService {
                 return Optional.empty();
             }
 
-            Optional<FilenameDateExtractor.DateInfo> filenameDate = 
+            Optional<FilenameDateExtractor.DateInfo> filenameDate =
                     filenameDateExtractor.extract(mediaFile.fileName());
 
             if (filenameDate.isEmpty()) {
                 return Optional.empty();
             }
 
+            LocalDateTime correctedDate = LocalDateTime.of(
+                    filenameDate.get().year(), filenameDate.get().month(), 1, 0, 0, 0);
             Optional<LocalDateTime> exifDate = readExifDate(mediaFile);
 
-            if (exifDate.isPresent()) {
-                if (!datesMatchYearMonth(exifDate.get(), filenameDate.get())) {
-                    LocalDateTime correctedDate = LocalDateTime.of(
-                            filenameDate.get().year(), filenameDate.get().month(), 1, 0, 0, 0);
-                    writeExifDate(mediaFile, correctedDate);
-                    return Optional.of(correctedDate);
-                }
+            if (exifDate.isPresent() && datesMatchYearMonth(exifDate.get(), filenameDate.get())) {
                 return Optional.empty();
             }
 
-            LocalDateTime filenameDateValue = LocalDateTime.of(
-                    filenameDate.get().year(), filenameDate.get().month(), 1, 0, 0, 0);
-
-            if (mediaFile.mediaType() == MediaType.PHOTO) {
-                try {
-                    writeExifDate(mediaFile, filenameDateValue);
-                } catch (Exception e) {
-                    // If writing EXIF fails (e.g., empty or corrupt file), still return
-                    // the filename date so the file can be organized by its name.
-                    LOG.debug("Could not write EXIF date to {}; using filename date instead",
-                            mediaFile.path(), e);
-                }
+            if (!isJpeg(mediaFile)) {
+                return Optional.empty();
             }
 
-            return Optional.of(filenameDateValue);
+            return writeExifDate(mediaFile, correctedDate)
+                    ? Optional.of(correctedDate)
+                    : Optional.empty();
         } catch (Exception e) {
+            LOG.warn("Failed to harmonize EXIF date for {}: {}", mediaFile.fileName(), e.getMessage());
             return Optional.empty();
         }
     }
 
-    private void writeExifDate(MediaFile mediaFile, LocalDateTime date) {
-        if (!isImage(mediaFile)) return;
-
+    private boolean writeExifDate(MediaFile mediaFile, LocalDateTime date) {
         File file = mediaFile.path().toFile();
         Path sourcePath = file.toPath();
         Path tempPath = null;
-
         try {
-            // Create temp file in parent directory for atomic move on same filesystem
             Path parentDir = sourcePath.getParent();
             if (parentDir == null) {
-                // Handle relative paths by using current directory as parent
                 parentDir = Paths.get("").toAbsolutePath();
             }
             tempPath = Files.createTempFile(parentDir, "exif_update_", ".jpg");
@@ -137,47 +122,35 @@ public class ExifMetadataService {
                     outputSet = tiffMetadata.getOutputSet();
                 }
             }
-
             if (outputSet == null) {
                 outputSet = new TiffOutputSet();
             }
 
-            TiffOutputDirectory exifDirectory = outputSet.getOrCreateExifDirectory();
-
-            // EXIF date format: "yyyy:MM:dd HH:mm:ss"
             String dateString = date.format(DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss"));
-            exifDirectory.removeField(TiffTagConstants.TIFF_TAG_DATE_TIME);
-            exifDirectory.add(TiffTagConstants.TIFF_TAG_DATE_TIME, dateString);
+            TiffOutputDirectory rootDirectory = outputSet.getOrCreateRootDirectory();
+            rootDirectory.removeField(TiffTagConstants.TIFF_TAG_DATE_TIME);
+            rootDirectory.add(TiffTagConstants.TIFF_TAG_DATE_TIME, dateString);
 
-            // Write to temp file first
+            TiffOutputDirectory exifDirectory = outputSet.getOrCreateExifDirectory();
+            exifDirectory.removeField(ExifTagConstants.EXIF_TAG_DATE_TIME_ORIGINAL);
+            exifDirectory.add(ExifTagConstants.EXIF_TAG_DATE_TIME_ORIGINAL, dateString);
+
             try (FileOutputStream fos = new FileOutputStream(tempPath.toFile())) {
                 new ExifRewriter().updateExifMetadataLossless(file, fos, outputSet);
             }
 
-            // Atomic move: temp file replaces original (fallback if ATOMIC_MOVE unsupported)
             try {
                 Files.move(tempPath, sourcePath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
                 LOG.info("Successfully wrote EXIF date {} to {}", dateString, file.getName());
             } catch (IOException atomicUnsupported) {
-                // Fallback for filesystems that don't support atomic moves (network mounts, some cloud storage)
-                try {
-                    Files.move(tempPath, sourcePath, StandardCopyOption.REPLACE_EXISTING);
-                    LOG.info("Successfully wrote EXIF date {} to {} (non-atomic fallback)", dateString, file.getName());
-                } catch (IOException fallbackError) {
-                    // Clean up temp file on fallback failure
-                    if (tempPath != null) {
-                        try {
-                            Files.deleteIfExists(tempPath);
-                        } catch (IOException cleanupError) {
-                            LOG.warn("Failed to clean up temp file {}: {}", tempPath, cleanupError.getMessage());
-                        }
-                    }
-                    LOG.error("Failed to write EXIF date for {}: {}", mediaFile.fileName(), fallbackError.getMessage());
-                }
+                Files.move(tempPath, sourcePath, StandardCopyOption.REPLACE_EXISTING);
+                LOG.info("Successfully wrote EXIF date {} to {} (non-atomic fallback)", dateString, file.getName());
             }
-
-        } catch (IOException e) {
-            // Rollback: delete temp file on any failure
+            return true;
+        } catch (Exception e) {
+            LOG.error("Failed to write EXIF date for {}: {}", mediaFile.fileName(), e.getMessage());
+            return false;
+        } finally {
             if (tempPath != null) {
                 try {
                     Files.deleteIfExists(tempPath);
@@ -185,8 +158,12 @@ public class ExifMetadataService {
                     LOG.warn("Failed to clean up temp file {}: {}", tempPath, cleanupError.getMessage());
                 }
             }
-            LOG.error("Failed to write EXIF date for {}: {}", mediaFile.fileName(), e.getMessage());
         }
+    }
+
+    private boolean isJpeg(MediaFile mediaFile) {
+        String lowerName = mediaFile.fileName().toLowerCase();
+        return lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg");
     }
 
     private Optional<LocalDateTime> readImageExifDate(File file) {
