@@ -1,30 +1,39 @@
 package com.github.bfalmeida.photosync.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.data.redis.core.Cursor;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.springframework.stereotype.Service;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.Collections;
 import java.util.stream.Collectors;
 
 @Service
 @ConditionalOnProperty(name = "valkey.enabled", havingValue = "true", matchIfMissing = true)
 public class ValkeyStateService implements SyncStateRepository {
     private static final Logger log = LoggerFactory.getLogger(ValkeyStateService.class);
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final int SCAN_COUNT = 100;
     private final StringRedisTemplate redisTemplate;
     // Configurable namespace - initialized via @Value, defaults to "local-photo-sync:"
     private String rootPrefix = "local-photo-sync:";
 
     @Value("${valkey.host:127.0.0.1}")
-    private String host;
+    private String host = "127.0.0.1";
 
     @Value("${valkey.port:6379}")
-    private int port;
+    private int port = 6379;
 
     @SuppressWarnings("PMD.UnusedPrivateMethod") // Invoked by Spring via @Value setter injection
     @Value("${valkey.namespace:local-photo-sync:}")
@@ -36,9 +45,13 @@ public class ValkeyStateService implements SyncStateRepository {
         if (redisTemplate == null) {
             throw new IllegalArgumentException("redisTemplate must not be null");
         }
-        // Defensive copy to prevent external mutation of the stored reference
-        this.redisTemplate = new StringRedisTemplate(redisTemplate.getConnectionFactory());
-        log.info("Valkey state service initialized using Spring Data Redis with namespace: {}", this.rootPrefix);
+        this.redisTemplate = redisTemplate;
+    }
+
+    @PostConstruct
+    void logInitialization() {
+        log.info("Valkey state service initialized using Spring Data Redis with namespace: {}, host: {}, port: {}",
+                rootPrefix, host, port);
     }
 
     @Override
@@ -124,23 +137,9 @@ public class ValkeyStateService implements SyncStateRepository {
             
             long movedTime = System.currentTimeMillis();
             
-            // Build metadata JSON for rich reporting
-            StringBuilder metadata = new StringBuilder();
-            metadata.append("{\"hash\":\"").append(fileHash).append("\"")
-                    .append(",\"movedAt\":").append(movedTime);
-            
-            if (destinationPath != null) {
-                metadata.append(",\"destination\":\"").append(destinationPath).append("\"");
-            }
-            if (fileSize != null) {
-                metadata.append(",\"size\":").append(fileSize);
-            }
-            if (createdDateTime != null) {
-                metadata.append(",\"createdAt\":").append(createdDateTime);
-            }
-            metadata.append(",\"modifiedAfterTransfer\":").append(modifiedAfterTransfer).append("}");
-            
-            redisTemplate.opsForHash().put(processedKey, relativePath, metadata.toString());
+            String metadata = buildMetadataJson(fileHash, destinationPath, fileSize,
+                    createdDateTime, modifiedAfterTransfer, movedTime);
+            redisTemplate.opsForHash().put(processedKey, relativePath, metadata);
             redisTemplate.opsForSet().add(hashKey, fileHash);
             
             log.debug("Marked as processed: {} with metadata", relativePath);
@@ -148,6 +147,28 @@ public class ValkeyStateService implements SyncStateRepository {
         } catch (Exception e) {
             log.error("Error marking processed in Valkey: {}", e.getMessage());
             return ValkeyResult.failure(ValkeyError.PROCESSED_MARK_FAILED);
+        }
+    }
+
+    private String buildMetadataJson(String fileHash, String destinationPath, Long fileSize,
+                                     Long createdDateTime, boolean modifiedAfterTransfer, long movedTime) {
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("hash", fileHash);
+        metadata.put("movedAt", movedTime);
+        if (destinationPath != null) {
+            metadata.put("destination", destinationPath);
+        }
+        if (fileSize != null) {
+            metadata.put("size", fileSize);
+        }
+        if (createdDateTime != null) {
+            metadata.put("createdAt", createdDateTime);
+        }
+        metadata.put("modifiedAfterTransfer", modifiedAfterTransfer);
+        try {
+            return OBJECT_MAPPER.writeValueAsString(metadata);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Failed to serialize processed-file metadata", e);
         }
     }
 
@@ -239,18 +260,28 @@ public class ValkeyStateService implements SyncStateRepository {
         return host + ":" + port;
     }
 
-    /** Get all session IDs currently stored in Valkey. */
+    /** Get all session IDs currently stored in Valkey using a non-blocking cursor scan. */
     public Set<String> listSessionIds() {
         try {
-            Set<String> keys = redisTemplate.keys(rootPrefix + "session:*");
-            if (keys == null) {
-                return Collections.emptySet();
-            }
+            Set<String> keys = scanKeys(rootPrefix + "session:*");
             return extractSessionIds(keys, rootPrefix);
         } catch (Exception e) {
             log.error("Error listing session IDs: {}", e.getMessage());
             return Collections.emptySet();
         }
+    }
+
+    private Set<String> scanKeys(String pattern) {
+        ScanOptions options = ScanOptions.scanOptions().match(pattern).count(SCAN_COUNT).build();
+        Set<String> keys = new LinkedHashSet<>();
+        try (Cursor<String> cursor = redisTemplate.scan(options)) {
+            if (cursor != null) {
+                while (cursor.hasNext()) {
+                    keys.add(cursor.next());
+                }
+            }
+        }
+        return keys;
     }
 
     /**
