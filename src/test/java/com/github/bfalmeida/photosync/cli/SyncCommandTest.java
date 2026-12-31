@@ -46,7 +46,7 @@ class SyncCommandTest {
     @Test
     void testSyncCommand_NullSourceReturnsError() {
         String result = syncCommand.sync(
-            null, "/dest", false, true, "undated", false, false, false, "INFO", null, false, false, 10
+            null, "/dest", false, true, "undated", false, false, false, "INFO", null, false, false, 10, false
         );
 
         assertTrue(result.contains("Error"));
@@ -56,7 +56,7 @@ class SyncCommandTest {
     @Test
     void testSyncCommand_BlankSourceReturnsError() {
         String result = syncCommand.sync(
-            "", "/dest", false, true, "undated", false, false, false, "INFO", null, false, false, 10
+            "", "/dest", false, true, "undated", false, false, false, "INFO", null, false, false, 10, false
         );
 
         assertTrue(result.contains("Error"));
@@ -66,7 +66,7 @@ class SyncCommandTest {
     @Test
     void testSyncCommand_NullDestinationReturnsError() {
         String result = syncCommand.sync(
-            "/source", null, false, true, "undated", false, false, false, "INFO", null, false, false, 10
+            "/source", null, false, true, "undated", false, false, false, "INFO", null, false, false, 10, false
         );
 
         assertTrue(result.contains("Error"));
@@ -76,7 +76,7 @@ class SyncCommandTest {
     @Test
     void testSyncCommand_BlankDestinationReturnsError() {
         String result = syncCommand.sync(
-            "/source", "", false, true, "undated", false, false, false, "INFO", null, false, false, 10
+            "/source", "", false, true, "undated", false, false, false, "INFO", null, false, false, 10, false
         );
 
         assertTrue(result.contains("Error"));
@@ -93,7 +93,7 @@ class SyncCommandTest {
         when(syncService.synchronize(any())).thenReturn(mockStats);
 
         String result = syncCommand.sync(
-            sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, false, "INFO", null, false, false, 10
+            sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, false, "INFO", null, false, false, 10, false
         );
 
         assertTrue(result.contains("Found"));
@@ -104,7 +104,7 @@ class SyncCommandTest {
     @Test
     void testSyncCommand_NonExistentSourceReturnsError() {
         String result = syncCommand.sync(
-            "/nonexistent/path/source", "/dest", false, true, "undated", false, false, false, "INFO", null, false, false, 10
+            "/nonexistent/path/source", "/dest", false, true, "undated", false, false, false, "INFO", null, false, false, 10, false
         );
 
         assertTrue(result.contains("Error"));
@@ -117,7 +117,7 @@ class SyncCommandTest {
         Files.writeString(sourceFile, "content");
 
         String result = syncCommand.sync(
-            sourceFile.toString(), tempDir.toString(), false, true, "undated", false, false, false, "INFO", null, false, false, 10
+            sourceFile.toString(), tempDir.toString(), false, true, "undated", false, false, false, "INFO", null, false, false, 10, false
         );
 
         assertTrue(result.contains("Error"));
@@ -133,7 +133,7 @@ class SyncCommandTest {
         Files.writeString(destFile, "content");
 
         String result = syncCommand.sync(
-            sourceDir.toString(), destFile.toString(), false, true, "undated", false, false, false, "INFO", null, false, false, 10
+            sourceDir.toString(), destFile.toString(), false, true, "undated", false, false, false, "INFO", null, false, false, 10, false
         );
 
         assertTrue(result.contains("Error"));
@@ -156,7 +156,7 @@ class SyncCommandTest {
 
         try {
             String result = syncCommand.sync(
-                sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, false, "INFO", null, false, false, 10
+                sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, false, "INFO", null, false, false, 10, false
             );
 
             // Valkey disabled, should print stateless message
@@ -184,7 +184,7 @@ class SyncCommandTest {
 
         try {
             String result = syncCommand.sync(
-                sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, true, "INFO", null, false, false, 10
+                sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, true, "INFO", null, false, false, 10, false
             );
 
             String output = outContent.toString();
@@ -214,7 +214,7 @@ class SyncCommandTest {
 
         try {
             String result = syncCommand.sync(
-                sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, true, "INFO", null, false, false, 10
+                sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, true, "INFO", null, false, false, 10, false
             );
 
             String output = outContent.toString();
@@ -245,7 +245,7 @@ class SyncCommandTest {
 
         try {
             String result = syncCommand.sync(
-                sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, true, "INFO", null, false, false, 10
+                sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, true, "INFO", null, false, false, 10, false
             );
 
             String output = outContent.toString();
@@ -273,7 +273,7 @@ class SyncCommandTest {
 
         try {
             String result = syncCommand.sync(
-                sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, true, "INFO", null, false, false, 10
+                sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, true, "INFO", null, false, false, 10, false
             );
 
             String output = outContent.toString();
@@ -294,7 +294,7 @@ class SyncCommandTest {
         when(syncService.synchronize(any())).thenReturn(mockStats);
 
         String result = syncCommand.sync(
-            sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, false, "INFO", null, false, false, 10
+            sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, false, "INFO", null, false, false, 10, false
         );
 
         assertNotNull(result);
@@ -313,7 +313,7 @@ class SyncCommandTest {
 
         // Both dryRun=true and execute=true -> dry run wins (willExecute = false)
         String result = syncCommand.sync(
-            sourceDir.toString(), destDir.toString(), true, true, "undated", false, false, false, "INFO", null, false, false, 10
+            sourceDir.toString(), destDir.toString(), true, true, "undated", false, false, false, "INFO", null, false, false, 10, false
         );
 
         assertNotNull(result);
@@ -331,7 +331,7 @@ class SyncCommandTest {
         when(syncService.synchronize(any())).thenReturn(mockStats);
 
         String result = syncCommand.sync(
-            sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, false, "INFO", null, false, false, 10
+            sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, false, "INFO", null, false, false, 10, false
         );
 
         assertNotNull(result);
@@ -350,7 +350,7 @@ class SyncCommandTest {
 
         // logFile=null should use default (no file appender)
         String result = syncCommand.sync(
-            sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, false, "INFO", null, false, false, 10
+            sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, false, "INFO", null, false, false, 10, false
         );
 
         assertNotNull(result);
@@ -368,7 +368,7 @@ class SyncCommandTest {
 
         // logFile="" should also skip file appender
         String result = syncCommand.sync(
-            sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, false, "INFO", "", false, false, 10
+            sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, false, "INFO", "", false, false, 10, false
         );
 
         assertNotNull(result);
@@ -387,7 +387,7 @@ class SyncCommandTest {
         try {
             String result = syncCommand.sync(
                 sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, false,
-                "INFO", logFile.toString(), false, false, 10
+                "INFO", logFile.toString(), false, false, 10, false
             );
 
             assertNotNull(result);
@@ -399,7 +399,7 @@ class SyncCommandTest {
             // Detach the CLI appender so later tests are not affected.
             syncCommand.sync(
                 sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, false,
-                "INFO", null, false, false, 10
+                "INFO", null, false, false, 10, false
             );
         }
     }
@@ -429,9 +429,63 @@ class SyncCommandTest {
         when(syncService.synchronize(any())).thenThrow(new RuntimeException("Test error"));
 
         String result = syncCommand.sync(
-            sourceDir.toString(), tempDir.toString(), false, true, "undated", false, false, false, "INFO", null, false, false, 10
+            sourceDir.toString(), tempDir.toString(), false, true, "undated", false, false, false, "INFO", null, false, false, 10, false
         );
 
         assertTrue(result.contains("Error:"));
+    }
+
+    @Test
+    void testSyncCommand_HarmonizeExifFlagPropagatesWhenExecuting() throws IOException {
+        Path sourceDir = tempDir.resolve("source-harmonize");
+        Path destDir = tempDir.resolve("dest-harmonize");
+        Files.createDirectories(sourceDir);
+        Files.createDirectories(destDir);
+        when(syncService.synchronize(any())).thenReturn(new SyncStatistics());
+
+        syncCommand.sync(
+            sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, false,
+            "INFO", null, false, false, 10, true
+        );
+
+        ArgumentCaptor<SyncSettings> settingsCaptor = ArgumentCaptor.forClass(SyncSettings.class);
+        verify(syncService).synchronize(settingsCaptor.capture());
+        assertTrue(settingsCaptor.getValue().modifySource());
+    }
+
+    @Test
+    void testSyncCommand_HarmonizeExifFlagIgnoredInDryRun() throws IOException {
+        Path sourceDir = tempDir.resolve("source-harmonize-dry");
+        Path destDir = tempDir.resolve("dest-harmonize-dry");
+        Files.createDirectories(sourceDir);
+        Files.createDirectories(destDir);
+        when(syncService.synchronize(any())).thenReturn(new SyncStatistics());
+
+        syncCommand.sync(
+            sourceDir.toString(), destDir.toString(), true, true, "undated", false, false, false,
+            "INFO", null, false, false, 10, true
+        );
+
+        ArgumentCaptor<SyncSettings> settingsCaptor = ArgumentCaptor.forClass(SyncSettings.class);
+        verify(syncService).synchronize(settingsCaptor.capture());
+        assertFalse(settingsCaptor.getValue().modifySource());
+    }
+
+    @Test
+    void testSyncCommand_HarmonizeExifDisabledByDefault() throws IOException {
+        Path sourceDir = tempDir.resolve("source-harmonize-default");
+        Path destDir = tempDir.resolve("dest-harmonize-default");
+        Files.createDirectories(sourceDir);
+        Files.createDirectories(destDir);
+        when(syncService.synchronize(any())).thenReturn(new SyncStatistics());
+
+        syncCommand.sync(
+            sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, false,
+            "INFO", null, false, false, 10, false
+        );
+
+        ArgumentCaptor<SyncSettings> settingsCaptor = ArgumentCaptor.forClass(SyncSettings.class);
+        verify(syncService).synchronize(settingsCaptor.capture());
+        assertFalse(settingsCaptor.getValue().modifySource());
     }
 }

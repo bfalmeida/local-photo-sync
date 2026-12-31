@@ -62,7 +62,8 @@ public class SyncCommand {
             @Option(longName = "log-file", defaultValue = "null", description = "Log file path", required = false) String logFile,
             @Option(longName = "resume-session", defaultValue = "false", description = "Resume existing session instead of creating new one", required = false) boolean resumeSession,
             @Option(longName = "find-dupes", defaultValue = "false", description = "Find perceptual hash duplicates among media files", required = false) boolean findDupes,
-            @Option(longName = "dupe-threshold", defaultValue = "10", description = "Hamming distance threshold for perceptual hash matching", required = false) int dupeThreshold
+            @Option(longName = "dupe-threshold", defaultValue = "10", description = "Hamming distance threshold for perceptual hash matching", required = false) int dupeThreshold,
+            @Option(longName = "harmonize-exif", defaultValue = "false", description = "Update source EXIF dates to match filename dates when copying", required = false) boolean harmonizeExif
     ) {
         configureLogging(logLevel, logFile);
 
@@ -106,6 +107,7 @@ public class SyncCommand {
         LOG.info("  clear-state: {}", clearState);
         LOG.info("  use-valkey: {}", useValkey);
         LOG.info("  resume-session: {}", resumeSession);
+        LOG.info("  harmonize-exif: {}", harmonizeExif);
 
         if (resumeSession && clearState) {
             return "Error: Cannot use both --resume-session and --clear-state flags together.";
@@ -142,7 +144,7 @@ public class SyncCommand {
                     clearState,
                     sessionId,
                     effectiveUseValkey,
-                    false,
+                    willExecute && harmonizeExif,
                     resumeSession // use CLI flag for session resume
             );
 

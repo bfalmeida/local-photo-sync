@@ -147,6 +147,9 @@ sync /media/import /media/organized \
 | `--resume-session` | Resume existing session instead of creating new one | `false` |
 | `--log-level` | Logging verbosity (`DEBUG`, `INFO`, `WARN`, `ERROR`) | `INFO` |
 | `--log-file` | Path to a file for saving logs | `null` (console only) |
+| `--harmonize-exif` | Update source image EXIF dates to match filename dates (execute mode only) | `false` |
+| `--find-dupes` | Find perceptual-hash duplicate media files in source | `false` |
+| `--dupe-threshold` | Maximum Hamming distance for duplicate matching | `10` |
 
 **Important constraints:**
 - `--resume-session` and `--clear-state` cannot be used together.
