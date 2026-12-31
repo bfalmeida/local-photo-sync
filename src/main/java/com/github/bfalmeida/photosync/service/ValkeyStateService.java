@@ -4,9 +4,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.data.redis.core.Cursor;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import jakarta.annotation.PreDestroy;
 import org.springframework.stereotype.Service;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.Collections;
@@ -36,8 +40,7 @@ public class ValkeyStateService implements SyncStateRepository {
         if (redisTemplate == null) {
             throw new IllegalArgumentException("redisTemplate must not be null");
         }
-        // Defensive copy to prevent external mutation of the stored reference
-        this.redisTemplate = new StringRedisTemplate(redisTemplate.getConnectionFactory());
+        this.redisTemplate = redisTemplate;
         log.info("Valkey state service initialized using Spring Data Redis with namespace: {}", this.rootPrefix);
     }
 
@@ -230,8 +233,29 @@ public class ValkeyStateService implements SyncStateRepository {
 
     @Override
     public ValkeyResult<Void> flushDb() {
-        log.info("flushDb() called but is a no-op per HIDP anti-batch mandate (database not flushed).");
-        return ValkeyResult.success(null);
+        try {
+            long deleted = deleteKeys(rootPrefix + "session:*");
+            log.info("Cleared {} session key(s) under namespace {}", deleted, rootPrefix);
+            return ValkeyResult.success(null);
+        } catch (Exception e) {
+            log.error("Error clearing session state in Valkey: {}", e.getMessage());
+            return ValkeyResult.failure(ValkeyError.FLUSH_FAILED);
+        }
+    }
+
+    private long deleteKeys(String pattern) {
+        List<String> keys = new ArrayList<>();
+        ScanOptions options = ScanOptions.scanOptions().match(pattern).count(100).build();
+        try (Cursor<String> cursor = redisTemplate.scan(options)) {
+            while (cursor.hasNext()) {
+                keys.add(cursor.next());
+            }
+        }
+        if (keys.isEmpty()) {
+            return 0L;
+        }
+        Long deleted = redisTemplate.delete(keys);
+        return deleted != null ? deleted : 0L;
     }
 
     @Override

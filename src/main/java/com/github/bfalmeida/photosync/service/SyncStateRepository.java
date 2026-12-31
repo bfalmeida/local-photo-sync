@@ -89,7 +89,9 @@ public interface SyncStateRepository {
     ValkeyResult<Void> incrementStat(String sessionId, String statName);
 
     /**
-     * Wipes all state data. Use with extreme caution.
+     * Clears synchronization state owned by this application namespace
+     * (session metadata, processed/skipped/error/hash/stat keys), leaving
+     * unrelated namespaces and the rest of the database untouched.
      * @return ValkeyResult with success status and error code on failure
      */
     ValkeyResult<Void> flushDb();

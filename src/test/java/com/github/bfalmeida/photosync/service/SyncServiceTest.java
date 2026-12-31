@@ -274,4 +274,43 @@ class SyncServiceTest {
         assertTrue(Files.exists(dest.resolve("2023/01/Images/IMG_20230101_120000.jpg")));
         assertFalse(Files.exists(dest.resolve("2023/01/Photos")));
     }
+
+    @Test
+    void testClearStateFlushesStateBeforeProcessingSoFilesAreCopiedAgain() throws Exception {
+        Path source = tempDir.resolve("source-clear");
+        Path dest = tempDir.resolve("dest-clear");
+        Files.createDirectories(source);
+        Files.createDirectories(dest);
+        Path imagePath = source.resolve("IMG_20230101_120000.jpg");
+        Files.writeString(imagePath, "test content");
+        MediaFile file = new MediaFile(imagePath, "IMG_20230101_120000.jpg", MediaType.PHOTO, null, false);
+
+        java.util.concurrent.atomic.AtomicBoolean cleared = new java.util.concurrent.atomic.AtomicBoolean(false);
+        when(stateService.flushDb()).thenAnswer(invocation -> {
+            cleared.set(true);
+            return ValkeyResult.success(null);
+        });
+        when(stateService.isProcessed(anyString(), anyString()))
+                .thenAnswer(invocation -> ValkeyResult.success(!cleared.get()));
+        when(stateService.isDuplicate(anyString(), anyString())).thenReturn(ValkeyResult.success(false));
+        when(stateService.createSession(anyString(), anyString(), anyString(), anyBoolean())).thenReturn(ValkeyResult.success(null));
+        when(stateService.updateSessionStatus(anyString(), anyString())).thenReturn(ValkeyResult.success(null));
+        when(stateService.incrementStat(anyString(), anyString())).thenReturn(ValkeyResult.success(null));
+        when(stateService.markAsProcessedWithMetadata(anyString(), anyString(), anyString(), anyString(), any(), any(), anyBoolean()))
+                .thenReturn(ValkeyResult.success(null));
+        when(stateService.updateLastProcessedFile(anyString(), anyString())).thenReturn(ValkeyResult.success(null));
+        when(scanner.scanToList(source)).thenReturn(List.of(file));
+        when(hashing.calculateHash(any())).thenReturn("hash");
+        when(extractor.extract(anyString())).thenReturn(Optional.of(new FilenameDateExtractor.DateInfo(2023, 1, false)));
+        when(copy.resolveDestinationPath(any(), any(), any())).thenReturn(dest.resolve("2023/01/Photos/IMG_20230101_120000.jpg"));
+        when(copy.copy(any(), any(), any(), anyString())).thenReturn(com.github.bfalmeida.photosync.model.CopyResult.SUCCESS);
+
+        SyncSettings settings = new SyncSettings(source, dest, true, "undated", false, true,
+                "clear-session", true, false, false);
+        SyncStatistics stats = service.synchronize(settings);
+
+        verify(stateService).flushDb();
+        assertEquals(1, stats.getCopied());
+        assertEquals(0, stats.getSkipped());
+    }
 }

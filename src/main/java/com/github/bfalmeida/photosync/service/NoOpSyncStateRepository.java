@@ -79,6 +79,9 @@ public class NoOpSyncStateRepository implements SyncStateRepository {
         return ValkeyResult.success(null);
     }
 
+    /**
+     * Stateless mode owns no persisted state, so clearing is a successful no-op.
+     */
     @Override
     public ValkeyResult<Void> flushDb() {
         return ValkeyResult.success(null);
