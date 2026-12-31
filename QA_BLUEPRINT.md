@@ -1,61 +1,43 @@
-# 🛡️ QA Blueprint: CLI Regression Hardening
-**Project:** `local-photo-sync`
+# QA Blueprint: CLI Regression Suite
+
+**Project:** `local-photo-sync`  
 **Target:** `scripts/cli-regression.sh`
-**Version:** 1.0 (Hardening Phase)
 
-## 1. Executive Summary
-This blueprint defines the strategy for transitioning the `cli-regression.sh` suite from a basic validation tool to a high-integrity hardening suite. The goal is to ensure the CLI tool is resilient against environmental failures, data corruption, and extreme edge cases while maintaining the existing baseline performance and functionality.
+## 1. Purpose
 
-## 2. Core Hardening Standards
+The regression script verifies the end-to-end CLI against the packaged executable JAR
+using an isolated temporary copy of `test-dataset/source`. It never writes generated
+files into tracked directories and always cleans up its temporary workspace.
 
-### 2.1 File Integrity Verification (Checksumming)
-To move beyond simple file-count checks, all "Success" criteria for file transfers must be backed by cryptographic checksums.
+## 2. Automated Coverage
 
-**Methodology:**
-- **Algorithm:** SHA-256 (`sha256sum` or `shasum -a 256`).
-- **Verification Flow:**
-  1. Pre-calculate SHA-256 of the source file.
-  2. Execute the sync operation.
-  3. Post-calculate SHA-256 of the resulting destination file.
-  4. Assert `source_hash == destination_hash`.
-- **Scope:** This must be applied to all standard syncs, special character tests, and performance baselines.
+| ID | Scenario | Assertions |
+| :--- | :--- | :--- |
+| **TC-01** | Standard sync (`--execute`) | Exact source/destination file count, CLI summary counts, SHA-256 match for every copied file |
+| **TC-02** | Dry run (`--dry-run`) | Destination remains empty, CLI preview counts match source count |
+| **TC-03** | Skip undated (`--skip-undated`) | Undated fixture is not copied, skipped count is positive, any dated copies match SHA-256 |
+| **TC-04** | Valkey state and `--clear-state` | Runs only when Valkey is reachable; verifies second pass skips all files and `--clear-state` allows a fresh copy. Clearly reported as `SKIP` in stateless mode |
 
-### 2.2 Execution Telemetry (Timing)
-Every test case must be timed to detect performance regressions (e.g., a change in the state-lookup algorithm that increases O(n) complexity).
+Each case records a duration in `regression.log` and `regression-reporter.log` in the
+format `[TEST] <ID> | <PASS|FAIL|SKIP> | Duration: <X.XXX>s`.
 
-**Methodology:**
-- **Precision:** Nanosecond resolution using `date +%s%N`.
-- **Calculation:** 
-  `Duration = (End_Time_NS - Start_Time_NS) / 1,000,000,000`
-- **Logging:** Results must be recorded in `regression.log` and `regression-reporter.log` in the format: `[TEST] <ID> | <RESULT> | Duration: <X.XXX>s`.
-- **Thresholds:** Establish a "Baseline" (as seen in TC-11) where any increase > 20% over the baseline triggers a `WARNING` status.
+## 3. Execution and Failure Handling
 
-## 3. Proposed High-Impact Edge Cases (Hardening Wave 2)
+- Resolve the script and project root portably (`dirname`/`cd`, no `readlink -f` requirement).
+- Invoke the CLI through a Spring Shell command script with
+  `-Dspring.shell.interactive.enabled=false` and an explicit `exit` command.
+- Treat non-zero JVM exits, `Error:` responses, and `[FATAL]` output as regressions.
+- Exit non-zero immediately on any failed assertion; print recent CLI output for diagnosis.
 
-The following test cases are to be implemented to harden the system against "Real World" failures.
+## 4. Out of Scope (Not Automated Here)
 
-| ID | Scenario | Implementation Strategy | Expected Outcome |
-| :--- | :--- | :--- | :--- |
-| **TC-12** | **Source File Corruption** | Overwrite random bytes in a source image mid-sync or use a corrupted header. | Tool should either detect hash mismatch or skip the file with a logged error, without crashing. |
-| **TC-13** | **Destination Disk Full** | Use a mounted loopback device with a fixed small size (e.g., 10MB) to trigger `ENOSPC`. | Graceful exit with a "Disk Full" error; no partial/corrupted files left in destination. |
-| **TC-14** | **Valkey State Outage** | Use `iptables` or stop the Valkey service mid-sync. | Automatic fallback to **STATELESS MODE**; sync continues without state persistence. |
-| **TC-15** | **Interrupted Sync Recovery** | Trigger `kill -9` on the Java process during a large transfer. | On restart, tool must resume from the last successful file (verified via state store). |
-| **TC-16** | **Deep Path Nesting** | Create a directory structure exceeding 255 characters. | Handle `FileNotFoundException` or `PathTooLongException` gracefully without recursive loops. |
-| **TC-17** | **Concurrent Sync Conflicts** | Launch two identical sync commands simultaneously on the same source/dest. | Lock mechanism prevents data corruption; second process waits or exits with a "Lock Held" error. |
-| **TC-18** | **Read-Only Source** | `chmod 444` the entire source directory. | Sync completes successfully; tool does not attempt to write metadata/logs to the source. |
+The previous blueprint proposed disk-full, network-outage, kill-9 recovery, deep-path,
+concurrent-sync, and read-only-source scenarios (TC-12..TC-18). Those require privileged
+or external environment setup and are not implemented by this script. They should be
+tracked and validated separately rather than claimed as automated coverage.
 
-## 4. Regression Safeguards (Non-Breaking)
+## 5. Certification
 
-To ensure stability, the following "Baseline" tests must remain untouched and maintain a 100% pass rate. Any change to these tests requires explicit architectural approval.
-
-- **TC-01 (Standard Sync):** Ensures basic copy functionality.
-- **TC-02 (Dry Run):** Ensures `--dryRun` prevents all write operations.
-- **TC-03 (Skip Undated):** Ensures `--skipUndated` filters files without EXIF dates.
-- **TC-04 (State Persistence):** Ensures subsequent runs skip already-synced files.
-
-## 5. Certification Criteria
-A build is considered **VANGUARD CERTIFIED** only if:
-1. All TC-01 through TC-11 (Baseline) pass.
-2. All new Hardening Wave 2 tests (TC-12 to TC-18) pass or fail gracefully (no crashes).
-3. No `FATAL` or `VANGUARD-FATAL` errors appear in `regression.log`.
-4. Performance durations remain within 1.2x of the established baseline.
+A run is green only when the script prints `RESULT: PASS 🟢`, exits `0`, all executed
+cases pass, and any skipped case is explicitly marked `SKIP` (currently only TC-04 when
+no Valkey instance is available).

@@ -207,7 +207,7 @@ public class SyncService {
                 }
             }
 
-            LocalDateTime dateTime = resolveDate(file);
+            LocalDateTime dateTime = resolveDate(file, !settings.skipUndated());
             boolean isWhatsApp = false;
 
             Optional<FilenameDateExtractor.DateInfo> filenameDateOpt = filenameDateExtractor.extract(file.fileName());
@@ -325,7 +325,7 @@ public class SyncService {
         }
     }
 
-    private LocalDateTime resolveDate(MediaFile mediaFile) {
+    private LocalDateTime resolveDate(MediaFile mediaFile, boolean allowFilesystemFallback) {
         Optional<FilenameDateExtractor.DateInfo> filenameDateOpt = filenameDateExtractor.extract(mediaFile.fileName());
         if (filenameDateOpt.isPresent()) {
             FilenameDateExtractor.DateInfo info = filenameDateOpt.get();
@@ -334,6 +334,9 @@ public class SyncService {
         Optional<LocalDateTime> exifDate = exifMetadataService.readExifDate(mediaFile);
         if (exifDate.isPresent()) {
             return exifDate.get();
+        }
+        if (!allowFilesystemFallback) {
+            return null;
         }
         try {
             BasicFileAttributes attrs = Files.readAttributes(mediaFile.path(), BasicFileAttributes.class);
