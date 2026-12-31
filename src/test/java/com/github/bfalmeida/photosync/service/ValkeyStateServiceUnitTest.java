@@ -6,6 +6,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -22,6 +23,24 @@ class ValkeyStateServiceTest {
         stateRepository = mock(SyncStateRepository.class);
         eventBus = mock(SyncEventBus.class);
         healthMonitorService = new HealthMonitorService(stateRepository, eventBus);
+    }
+
+    @Test
+    void testExtractSessionIds_IgnoresPerSessionSubkeysAndOtherNamespaces() {
+        Set<String> keys = Set.of(
+                "ns:session:abc",
+                "ns:session:abc:processed",
+                "ns:session:abc:errors",
+                "ns:session:abc:hashes",
+                "ns:session:abc:stats",
+                "ns:session:def",
+                "other:session:ghi",
+                "ns:session:"
+        );
+
+        Set<String> sessionIds = ValkeyStateService.extractSessionIds(keys, "ns:");
+
+        assertEquals(Set.of("abc", "def"), sessionIds);
     }
 
     @Test

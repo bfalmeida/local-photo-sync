@@ -246,13 +246,24 @@ public class ValkeyStateService implements SyncStateRepository {
             if (keys == null) {
                 return Collections.emptySet();
             }
-            return keys.stream()
-                    .map(key -> key.replace(rootPrefix + "session:", ""))
-                    .collect(Collectors.toSet());
+            return extractSessionIds(keys, rootPrefix);
         } catch (Exception e) {
             log.error("Error listing session IDs: {}", e.getMessage());
             return Collections.emptySet();
         }
+    }
+
+    /**
+     * Extracts top-level session IDs from Redis keys, ignoring per-session
+     * subkeys such as {@code session:<id>:processed}.
+     */
+    static Set<String> extractSessionIds(Set<String> keys, String prefix) {
+        String sessionPrefix = prefix + "session:";
+        return keys.stream()
+                .filter(key -> key.startsWith(sessionPrefix))
+                .map(key -> key.substring(sessionPrefix.length()))
+                .filter(id -> !id.isEmpty() && !id.contains(":"))
+                .collect(Collectors.toSet());
     }
 
     /** Get all processed file hashes for a given session. */
