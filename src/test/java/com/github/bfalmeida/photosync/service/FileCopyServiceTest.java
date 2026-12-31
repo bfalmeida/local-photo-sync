@@ -217,4 +217,67 @@ class FileCopyServiceTest {
         assertEquals(CopyResult.SUCCESS, result);
         assertEquals("fresh content", Files.readString(destinationFolder.resolve("photo.jpg")));
     }
+
+    @Test
+    void testCopy_ExistingDestinationContentIsPreserved() throws IOException {
+        Path sourceFolder = tempDir.resolve("source-preserve");
+        Files.createDirectories(sourceFolder);
+        Path sourceFile = sourceFolder.resolve("exists.jpg");
+        Files.writeString(sourceFile, "new content");
+        Path destRoot = tempDir.resolve("dest-preserve");
+        Path destPath = destRoot.resolve("undated/exists.jpg");
+        Files.createDirectories(destPath.getParent());
+        Files.writeString(destPath, "original content");
+        MediaFile mediaFile = new MediaFile(sourceFile, "exists.jpg", MediaType.PHOTO, null, false);
+
+        CopyResult result = fileCopyService.copy(mediaFile, destRoot, "undated", "hash");
+
+        assertEquals(CopyResult.SKIPPED, result);
+        assertEquals("original content", Files.readString(destPath));
+    }
+
+    @Test
+    void testCopy_ConcurrentCopiesToSameDestinationDoNotOverwrite() throws Exception {
+        Path sourceFolderA = tempDir.resolve("source-concurrent-a");
+        Path sourceFolderB = tempDir.resolve("source-concurrent-b");
+        Files.createDirectories(sourceFolderA);
+        Files.createDirectories(sourceFolderB);
+        Path sourceFileA = sourceFolderA.resolve("photo.jpg");
+        Path sourceFileB = sourceFolderB.resolve("photo.jpg");
+        Files.writeString(sourceFileA, "content A");
+        Files.writeString(sourceFileB, "content B");
+        Path destRoot = tempDir.resolve("dest-concurrent");
+        MediaFile mediaFileA = new MediaFile(sourceFileA, "photo.jpg", MediaType.PHOTO,
+                LocalDateTime.of(2023, 1, 1, 0, 0), false);
+        MediaFile mediaFileB = new MediaFile(sourceFileB, "photo.jpg", MediaType.PHOTO,
+                LocalDateTime.of(2023, 1, 1, 0, 0), false);
+        when(hashingService.calculateHash(any())).thenReturn("hash");
+
+        java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        try {
+            java.util.concurrent.Future<CopyResult> first = executor.submit(() -> {
+                start.await();
+                return fileCopyService.copy(mediaFileA, destRoot, "undated", "hash");
+            });
+            java.util.concurrent.Future<CopyResult> second = executor.submit(() -> {
+                start.await();
+                return fileCopyService.copy(mediaFileB, destRoot, "undated", "hash");
+            });
+            start.countDown();
+
+            java.util.List<CopyResult> results = java.util.List.of(first.get(), second.get());
+            assertEquals(1, results.stream().filter(r -> r == CopyResult.SUCCESS).count());
+            assertEquals(1, results.stream().filter(r -> r == CopyResult.SKIPPED).count());
+        } finally {
+            executor.shutdownNow();
+        }
+
+        Path destination = destRoot.resolve("2023/01/Photos/photo.jpg");
+        String content = Files.readString(destination);
+        assertTrue("content A".equals(content) || "content B".equals(content));
+        try (var files = Files.list(destination.getParent())) {
+            assertFalse(files.anyMatch(path -> path.getFileName().toString().startsWith(".copy-")));
+        }
+    }
 }

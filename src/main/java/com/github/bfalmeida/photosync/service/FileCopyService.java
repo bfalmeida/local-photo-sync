@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -99,15 +100,29 @@ public class FileCopyService {
                     return CopyResult.ERROR;
                 }
 
-                // 3. Move temp file to destination path atomically
+                // 3. Publish temp file under the destination name without replacing an existing file.
+                // Hard-link creation fails atomically with FileAlreadyExistsException, unlike
+                // rename/move which can race and overwrite on POSIX filesystems.
                 try {
-                    Files.move(tempPath, destinationPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                } catch (IOException e) {
-                    LOG.warn("ATOMIC_MOVE failed for {}. Falling back to safe-move. Error: {}", tempPath, e.getMessage());
-                    safeMoveFallback(tempPath, destinationPath, sourceHash);
+                    Files.createLink(destinationPath, tempPath);
+                    Files.deleteIfExists(tempPath);
+                    return CopyResult.SUCCESS;
+                } catch (FileAlreadyExistsException e) {
+                    LOG.debug("Destination already exists, skipping {}: {}", mediaFile.fileName(), e.getMessage());
+                    Files.deleteIfExists(tempPath);
+                    return CopyResult.SKIPPED;
+                } catch (IOException | UnsupportedOperationException e) {
+                    LOG.warn("Hard-link publish failed for {}. Falling back to safe-move. Error: {}",
+                            tempPath, e.getMessage());
+                    try {
+                        safeMoveFallback(tempPath, destinationPath, sourceHash);
+                    } catch (FileAlreadyExistsException collision) {
+                        LOG.debug("Destination already exists, skipping {}: {}", mediaFile.fileName(), collision.getMessage());
+                        Files.deleteIfExists(tempPath);
+                        return CopyResult.SKIPPED;
+                    }
+                    return CopyResult.SUCCESS;
                 }
-
-                return CopyResult.SUCCESS;
             } catch (IOException e) {
                 LOG.error("IOException during file copy for {}: {}", mediaFile.fileName(), e.getMessage());
                 if (tempPath != null) {
@@ -127,8 +142,8 @@ public class FileCopyService {
     }
 
     private void safeMoveFallback(Path source, Path destination, String expectedHash) throws IOException {
-        // Copy to destination
-        Files.copy(source, destination, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
+        // Copy to destination without replacing any file that may have appeared concurrently
+        Files.copy(source, destination, StandardCopyOption.COPY_ATTRIBUTES);
         
         // Verify destination checksum
         String destHash = hashingService.calculateHash(destination);
