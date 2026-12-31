@@ -68,4 +68,40 @@ class PathSanitizerTest {
         assertThrows(SecurityException.class, () -> PathSanitizer.validateFolderName("nested/folder"));
         assertThrows(SecurityException.class, () -> PathSanitizer.validateFolderName("nested\\folder"));
     }
+
+    @Test
+    void validateDestination_AcceptsDirectoryOutsideAnySourceParent() throws Exception {
+        Path sourceParent = tempDir.resolve("source-root");
+        Path destination = tempDir.resolve("other-root/backup");
+        java.nio.file.Files.createDirectories(sourceParent);
+        java.nio.file.Files.createDirectories(destination);
+
+        Path validated = PathSanitizer.validateDestination(destination.toString());
+
+        assertEquals(destination.toAbsolutePath().normalize(), validated);
+    }
+
+    @Test
+    void validateDestination_NormalizesNonExistentNestedDestination() {
+        Path destination = tempDir.resolve("new/nested/dest");
+
+        Path validated = PathSanitizer.validateDestination(destination.toString());
+
+        assertEquals(destination.toAbsolutePath().normalize(), validated);
+    }
+
+    @Test
+    void validateDestination_RejectsBlankAndInvalidPaths() {
+        assertThrows(SecurityException.class, () -> PathSanitizer.validateDestination(null));
+        assertThrows(SecurityException.class, () -> PathSanitizer.validateDestination("   "));
+        assertThrows(SecurityException.class, () -> PathSanitizer.validateDestination("bad\u0000path"));
+    }
+
+    @Test
+    void validateDestination_RejectsExistingFile() throws Exception {
+        Path file = tempDir.resolve("not-a-dir.txt");
+        java.nio.file.Files.writeString(file, "content");
+
+        assertThrows(SecurityException.class, () -> PathSanitizer.validateDestination(file.toString()));
+    }
 }

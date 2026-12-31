@@ -434,4 +434,23 @@ class SyncCommandTest {
 
         assertTrue(result.contains("Error:"));
     }
+
+    @Test
+    void testSyncCommand_AllowsDestinationOutsideSourceParent() throws Exception {
+        Path sourceDir = tempDir.resolve("rootA/source");
+        Path destDir = tempDir.resolve("rootB/destination");
+        Files.createDirectories(sourceDir);
+        Files.createDirectories(destDir);
+        when(syncService.synchronize(any())).thenReturn(new SyncStatistics());
+
+        String result = syncCommand.sync(
+            sourceDir.toString(), destDir.toString(), false, true, "undated", false, false, false,
+            "INFO", null, false, false, 10
+        );
+
+        assertTrue(result.contains("Found"));
+        ArgumentCaptor<SyncSettings> settingsCaptor = ArgumentCaptor.forClass(SyncSettings.class);
+        verify(syncService).synchronize(settingsCaptor.capture());
+        assertEquals(destDir.toAbsolutePath().normalize(), settingsCaptor.getValue().destination());
+    }
 }
