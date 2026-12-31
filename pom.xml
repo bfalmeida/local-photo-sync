@@ -23,6 +23,8 @@
         <spring-shell.version>4.0.3</spring-shell.version>
         <metadata-extractor.version>2.21.0</metadata-extractor.version>
         <jacoco.version>0.8.11</jacoco.version>
+        <!-- Ratchet: raise toward the documented 0.80 target as tests are added. -->
+        <coverage.line.minimum>0.61</coverage.line.minimum>
     </properties>
 
     <dependencies>
@@ -107,6 +109,27 @@
                             <goal>report</goal>
                         </goals>
                     </execution>
+                    <execution>
+                        <id>check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${coverage.line.minimum}</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
             <plugin>
@@ -114,8 +137,9 @@
                 <artifactId>spotbugs-maven-plugin</artifactId>
                 <version>4.10.4.1</version>
                 <configuration>
-                    <failOnError>false</failOnError>
-                    <xmlOutputDirectory>target/site/spotbugs</xmlOutputDirectory>
+                    <failOnError>true</failOnError>
+                    <excludeFilterFile>${project.basedir}/config/spotbugs-exclude.xml</excludeFilterFile>
+                    <spotbugsXmlOutputDirectory>${project.build.directory}/site/spotbugs</spotbugsXmlOutputDirectory>
                 </configuration>
                 <executions>
                     <execution>
@@ -131,16 +155,17 @@
                 <artifactId>maven-checkstyle-plugin</artifactId>
                 <version>3.6.0</version>
                 <configuration>
-                    <configLocation>/sun_checks.xml</configLocation>
-                    <encoding>UTF-8</encoding>
-                    <failOnViolation>false</failOnViolation>
-                    <violationSeverity>warning</violationSeverity>
-                    <outputDirectory>target/site/checkstyle</outputDirectory>
+                    <configLocation>${project.basedir}/config/checkstyle/checkstyle.xml</configLocation>
+                    <failOnViolation>true</failOnViolation>
+                    <violationSeverity>error</violationSeverity>
+                    <consoleOutput>true</consoleOutput>
                 </configuration>
                 <executions>
                     <execution>
+                        <id>checkstyle</id>
+                        <phase>verify</phase>
                         <goals>
-                            <goal>checkstyle</goal>
+                            <goal>check</goal>
                         </goals>
                     </execution>
                 </executions>
@@ -150,7 +175,7 @@
                 <artifactId>maven-pmd-plugin</artifactId>
                 <version>3.26.0</version>
                 <configuration>
-                    <failOnViolation>false</failOnViolation>
+                    <failOnViolation>true</failOnViolation>
                     <printFailingErrors>true</printFailingErrors>
                     <linkXRef>false</linkXRef>
                     <excludeRoots>
@@ -159,10 +184,10 @@
                 </configuration>
                 <executions>
                     <execution>
+                        <id>pmd</id>
+                        <phase>verify</phase>
                         <goals>
                             <goal>check</goal>
-                            <goal>cpd</goal>
-                            <goal>pmd</goal>
                         </goals>
                     </execution>
                 </executions>

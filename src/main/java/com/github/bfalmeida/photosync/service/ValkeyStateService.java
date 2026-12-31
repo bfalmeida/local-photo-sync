@@ -284,7 +284,7 @@ public class ValkeyStateService implements SyncStateRepository {
             String key = rootPrefix + "session:" + sessionId;
             Map<Object, Object> raw = redisTemplate.opsForHash().entries(key);
             return raw.entrySet().stream()
-                    .collect(java.util.stream.Collectors.toMap(
+                    .collect(Collectors.toMap(
                             e -> String.valueOf(e.getKey()),
                             e -> String.valueOf(e.getValue())));
         } catch (Exception e) {

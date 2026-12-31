@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FindBugsFilter>
+    <!--
+      Existing SpotBugs baseline on main. Each suppression is scoped to a
+      specific class and bug pattern so new findings (including the same
+      pattern in another class) fail the build. Burn this list down as the
+      classes are refactored.
+    -->
+
+    <!-- Constructor performs null validation / Spring template wrapping. -->
+    <Match>
+        <Class name="com.github.bfalmeida.photosync.service.ExifMetadataService"/>
+        <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+    </Match>
+    <Match>
+        <Class name="com.github.bfalmeida.photosync.service.ValkeyStateService"/>
+        <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+    </Match>
+
+    <!-- Null-checks already covered by surrounding guards. -->
+    <Match>
+        <Class name="com.github.bfalmeida.photosync.service.ExifMetadataService"/>
+        <Bug pattern="RCN_REDUNDANT_NULLCHECK_WOULD_HAVE_BEEN_A_NPE"/>
+    </Match>
+    <Match>
+        <Class name="com.github.bfalmeida.photosync.service.MediaFileScanner"/>
+        <Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/>
+    </Match>
+    <Match>
+        <Class name="com.github.bfalmeida.photosync.service.ValkeyStateService"/>
+        <Bug pattern="NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE"/>
+    </Match>
+
+    <!-- Broad catch still required to isolate per-file metadata failures. -->
+    <Match>
+        <Class name="com.github.bfalmeida.photosync.service.ExifMetadataService"/>
+        <Bug pattern="REC_CATCH_EXCEPTION"/>
+    </Match>
+
+    <!-- Injected Spring beans are intentionally shared collaborators. -->
+    <Match>
+        <Class name="com.github.bfalmeida.photosync.service.SyncService"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+</FindBugsFilter>

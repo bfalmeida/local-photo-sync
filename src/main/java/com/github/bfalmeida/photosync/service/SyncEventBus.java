@@ -11,8 +11,8 @@ public final class SyncEventBus {
     /** Listeners. */
     private final List<Consumer<SyncEvent>> listeners = new ArrayList<>();
 
-    /** Private constructor. */
-    private SyncEventBus() { }
+    /** Creates an empty event bus. */
+    public SyncEventBus() { }
 
     /**
      * Subscribe listener.

@@ -10,7 +10,39 @@ Complete workflow tested end-to-end, verifying that all services work together c
 
 ## Coverage Target
 
-**Minimum: 80% line coverage** across all services.
+**Documented target: 80% line coverage.**
+
+`mvn verify` runs the JaCoCo `check` goal and fails the build when overall line coverage
+falls below the ratchet value configured as `coverage.line.minimum` in `pom.xml`. The
+ratchet was introduced at **61%** (baseline coverage was 732/1192 lines, 61.4%) and should
+be raised as tests are added until it reaches `0.80`. No production classes are excluded
+from coverage. Reports are written to `target/site/jacoco/` (`index.html`, `jacoco.csv`,
+`jacoco.xml`).
+
+## Quality Gates (CI)
+
+The GitHub Actions workflow in `.github/workflows/ci.yml` runs on pushes and pull requests
+targeting `main` with **Java 21** (Temurin). It executes:
+
+```bash
+mvn -B clean verify
+```
+
+The build fails on test failures and on any of the following quality gates:
+
+- **JaCoCo**: overall line coverage must meet `coverage.line.minimum` (`0.61` initially,
+  target `0.80`).
+- **SpotBugs**: `failOnError=true`; existing findings are narrowly suppressed by class and
+  bug pattern in `config/spotbugs-exclude.xml`. New findings in other classes or bug
+  patterns fail the build. Remove suppressions as the underlying code is fixed.
+- **Checkstyle**: `failOnViolation=true` using the focused ruleset in
+  `config/checkstyle/checkstyle.xml` (imports, empty blocks, equality/hash code, boolean
+  logic, switch/default, modifiers, and obvious style errors).
+- **PMD**: `failOnViolation=true` using the Maven PMD plugin's default ruleset.
+
+The workflow uploads JaCoCo, SpotBugs, Checkstyle, and PMD reports as build artifacts even
+when the build fails. Run the same gates locally with `mvn clean verify`; individual checks
+can be run with `mvn spotbugs:check`, `mvn checkstyle:check`, and `mvn pmd:check`.
 
 ## Test Scenarios
 
