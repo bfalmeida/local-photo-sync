@@ -274,4 +274,79 @@ class SyncServiceTest {
         assertTrue(Files.exists(dest.resolve("2023/01/Images/IMG_20230101_120000.jpg")));
         assertFalse(Files.exists(dest.resolve("2023/01/Photos")));
     }
+
+    @Test
+    void testExecute_HarmonizesExifWhenModifySourceEnabled() throws Exception {
+        Path source = tempDir.resolve("source-harmonize");
+        Path dest = tempDir.resolve("dest-harmonize");
+        Files.createDirectories(source);
+        Files.createDirectories(dest);
+        Path imagePath = source.resolve("IMG_20230101_120000.jpg");
+        Files.writeString(imagePath, "test content");
+        MediaFile testFile = new MediaFile(imagePath, "IMG_20230101_120000.jpg", MediaType.PHOTO, null, false);
+
+        when(scanner.scanToList(source)).thenReturn(List.of(testFile));
+        when(hashing.calculateHash(any())).thenReturn("hash");
+        when(extractor.extract(anyString())).thenReturn(Optional.of(new FilenameDateExtractor.DateInfo(2023, 1, false)));
+        when(copy.resolveDestinationPath(any(), any(), any()))
+                .thenReturn(dest.resolve("2023/01/Photos/IMG_20230101_120000.jpg"));
+        when(copy.copy(any(), any(), any(), anyString()))
+                .thenReturn(com.github.bfalmeida.photosync.model.CopyResult.SUCCESS);
+
+        SyncSettings settings = new SyncSettings(source, dest, true, "undated", false, false,
+                "harmonize-session", false, true, false);
+        SyncStatistics stats = service.synchronize(settings);
+
+        assertEquals(1, stats.getCopied());
+        verify(exif).harmonizeDate(testFile);
+    }
+
+    @Test
+    void testExecute_DoesNotHarmonizeExifWhenModifySourceDisabled() throws Exception {
+        Path source = tempDir.resolve("source-no-harmonize");
+        Path dest = tempDir.resolve("dest-no-harmonize");
+        Files.createDirectories(source);
+        Files.createDirectories(dest);
+        Path imagePath = source.resolve("IMG_20230101_120000.jpg");
+        Files.writeString(imagePath, "test content");
+        MediaFile testFile = new MediaFile(imagePath, "IMG_20230101_120000.jpg", MediaType.PHOTO, null, false);
+
+        when(scanner.scanToList(source)).thenReturn(List.of(testFile));
+        when(hashing.calculateHash(any())).thenReturn("hash");
+        when(extractor.extract(anyString())).thenReturn(Optional.of(new FilenameDateExtractor.DateInfo(2023, 1, false)));
+        when(copy.resolveDestinationPath(any(), any(), any()))
+                .thenReturn(dest.resolve("2023/01/Photos/IMG_20230101_120000.jpg"));
+        when(copy.copy(any(), any(), any(), anyString()))
+                .thenReturn(com.github.bfalmeida.photosync.model.CopyResult.SUCCESS);
+
+        SyncSettings settings = new SyncSettings(source, dest, true, "undated", false, false,
+                "no-harmonize-session", false, false, false);
+        service.synchronize(settings);
+
+        verify(exif, never()).harmonizeDate(any());
+    }
+
+    @Test
+    void testDryRun_NeverHarmonizesExifEvenWhenModifySourceEnabled() throws Exception {
+        Path source = tempDir.resolve("source-dry-harmonize");
+        Path dest = tempDir.resolve("dest-dry-harmonize");
+        Files.createDirectories(source);
+        Files.createDirectories(dest);
+        Path imagePath = source.resolve("IMG_20230101_120000.jpg");
+        Files.writeString(imagePath, "test content");
+        MediaFile testFile = new MediaFile(imagePath, "IMG_20230101_120000.jpg", MediaType.PHOTO, null, false);
+
+        when(scanner.scanToList(source)).thenReturn(List.of(testFile));
+        when(hashing.calculateHash(any())).thenReturn("hash");
+        when(extractor.extract(anyString())).thenReturn(Optional.of(new FilenameDateExtractor.DateInfo(2023, 1, false)));
+        when(copy.resolveDestinationPath(any(), any(), any()))
+                .thenReturn(dest.resolve("2023/01/Photos/IMG_20230101_120000.jpg"));
+
+        SyncSettings settings = new SyncSettings(source, dest, false, "undated", false, false,
+                "dry-harmonize-session", false, true, false);
+        service.synchronize(settings);
+
+        verify(copy, never()).copy(any(), any(), any(), anyString());
+        verify(exif, never()).harmonizeDate(any());
+    }
 }
