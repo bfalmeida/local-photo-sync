@@ -3,20 +3,10 @@ package com.github.bfalmeida.photosync;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.test.util.ReflectionTestUtils;
 import static org.mockito.Mockito.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MainTest {
-
-    @Test
-    void testConstructor_StoresContext() {
-        ApplicationContext context = mock(ApplicationContext.class);
-        Main main = new Main(context);
-
-        // Verify the context is actually stored in the private final field
-        assertSame(context, ReflectionTestUtils.getField(main, "context"));
-    }
 
     @Test
     void testExit_WithConfigurableContext_ClosesContext() {

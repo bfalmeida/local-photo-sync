@@ -223,7 +223,6 @@ class SyncServiceTest {
         Thread interrupter = new Thread(() -> {
             try {
                 if (workerStarted.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
-                    Thread.sleep(50);
                     testThread.interrupt();
                 }
             } catch (InterruptedException ignored) {

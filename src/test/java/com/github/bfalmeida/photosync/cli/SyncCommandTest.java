@@ -420,12 +420,10 @@ class SyncCommandTest {
     }
 
     @Test
-    void testSyncCommand_FormatFileSize() throws IOException {
+    void testSyncCommand_ServiceExceptionReturnsError() throws IOException {
         Path sourceDir = tempDir.resolve("source");
         Files.createDirectories(sourceDir);
 
-        // Test the formatFileSize method via reflection or by triggering exception path
-        // Since formatFileSize is private, we test via the command with an exception
         when(syncService.synchronize(any())).thenThrow(new RuntimeException("Test error"));
 
         String result = syncCommand.sync(
