@@ -195,4 +195,82 @@ class ExifMetadataServiceTest {
         Optional<LocalDateTime> date = exifMetadataService.readExifDate(file);
         assertTrue(date.isEmpty(), "Should return empty when video has no valid MP4 metadata tags");
     }
+
+    private Path fixturePath(String name) throws Exception {
+        return Path.of(getClass().getResource("/metadata-tests/" + name).toURI());
+    }
+
+    @Test
+    void testReadExifDate_RealJpegFixtureReturnsDateTimeOriginal() throws Exception {
+        MediaFile file = new MediaFile(fixturePath("test_image.jpg"), "test_image.jpg", MediaType.PHOTO, null, false);
+
+        Optional<LocalDateTime> date = exifMetadataService.readExifDate(file);
+
+        assertTrue(date.isPresent());
+        assertEquals(2021, date.get().getYear());
+        assertEquals(6, date.get().getMonthValue());
+        assertEquals(15, date.get().getDayOfMonth());
+        assertEquals(10, date.get().getHour());
+        assertEquals(30, date.get().getMinute());
+    }
+
+    @Test
+    void testReadExifDate_RealJpegWithoutExifReturnsEmpty() throws Exception {
+        MediaFile file = new MediaFile(fixturePath("test_image_no_exif.jpg"), "test_image_no_exif.jpg",
+                MediaType.PHOTO, null, false);
+
+        assertTrue(exifMetadataService.readExifDate(file).isEmpty());
+    }
+
+    @Test
+    void testReadExifDate_RealPngReturnsEmpty() throws Exception {
+        MediaFile file = new MediaFile(fixturePath("test_image.png"), "test_image.png",
+                MediaType.PHOTO, null, false);
+
+        assertTrue(exifMetadataService.readExifDate(file).isEmpty());
+    }
+
+    @Test
+    void testReadExifDate_RealMp4FixtureReturnsCreationTime() throws Exception {
+        MediaFile file = new MediaFile(fixturePath("test_video.mp4"), "test_video.mp4",
+                MediaType.VIDEO, null, false);
+
+        Optional<LocalDateTime> date = exifMetadataService.readExifDate(file);
+
+        assertTrue(date.isPresent());
+        assertEquals(2022, date.get().getYear());
+        assertEquals(3, date.get().getMonthValue());
+        assertEquals(20, date.get().getDayOfMonth());
+    }
+
+    @Test
+    void testReadExifDate_RealMovFixtureReturnsCreationTime() throws Exception {
+        MediaFile file = new MediaFile(fixturePath("test_video.mov"), "test_video.mov",
+                MediaType.VIDEO, null, false);
+
+        Optional<LocalDateTime> date = exifMetadataService.readExifDate(file);
+
+        assertTrue(date.isPresent());
+        assertEquals(2022, date.get().getYear());
+        assertEquals(3, date.get().getMonthValue());
+    }
+
+    @Test
+    void testReadExifDate_CorruptJpegFixtureReturnsEmpty() throws Exception {
+        MediaFile file = new MediaFile(fixturePath("corrupt_image.jpg"), "corrupt_image.jpg",
+                MediaType.PHOTO, null, false);
+
+        assertTrue(exifMetadataService.readExifDate(file).isEmpty());
+    }
+
+    @Test
+    void testReadExifDate_WhatsAppNamedFixturesAreReadable() throws Exception {
+        MediaFile image = new MediaFile(fixturePath("IMG-20230301-WA0001.jpg"), "IMG-20230301-WA0001.jpg",
+                MediaType.PHOTO, null, false);
+        MediaFile video = new MediaFile(fixturePath("IMG-20230301-WA0002.mp4"), "IMG-20230301-WA0002.mp4",
+                MediaType.VIDEO, null, false);
+
+        assertTrue(exifMetadataService.readExifDate(image).isPresent());
+        assertTrue(exifMetadataService.readExifDate(video).isPresent());
+    }
 }

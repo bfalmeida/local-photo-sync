@@ -6,7 +6,7 @@ import com.drew.metadata.Directory;
 import com.drew.metadata.Metadata;
 import com.drew.metadata.exif.ExifIFD0Directory;
 import com.drew.metadata.exif.ExifSubIFDDirectory;
-import com.drew.metadata.mp4.media.Mp4MediaDirectory;
+import com.drew.metadata.mp4.Mp4Directory;
 import com.github.bfalmeida.photosync.model.MediaFile;
 import com.github.bfalmeida.photosync.model.MediaType;
 import org.apache.commons.imaging.Imaging;
@@ -220,9 +220,8 @@ public class ExifMetadataService {
             Metadata metadata = Mp4MetadataReader.readMetadata(file);
 
             for (Directory directory : metadata.getDirectories()) {
-                // Check MP4 media directory for creation time tag
-                if (directory instanceof Mp4MediaDirectory) {
-                    Date date = directory.getDate(Mp4MediaDirectory.TAG_CREATION_TIME);
+                if (directory instanceof Mp4Directory && directory.containsTag(Mp4Directory.TAG_CREATION_TIME)) {
+                    Date date = directory.getDate(Mp4Directory.TAG_CREATION_TIME);
                     if (date != null) {
                         return Optional.of(LocalDateTime.ofInstant(date.toInstant(), ZoneId.systemDefault()));
                     }
