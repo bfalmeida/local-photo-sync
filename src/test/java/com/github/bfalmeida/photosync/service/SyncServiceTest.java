@@ -274,4 +274,28 @@ class SyncServiceTest {
         assertTrue(Files.exists(dest.resolve("2023/01/Images/IMG_20230101_120000.jpg")));
         assertFalse(Files.exists(dest.resolve("2023/01/Photos")));
     }
+
+    @Test
+    void testExecute_SkipUndatedSkipsFileWithoutFilenameOrExifDate() throws Exception {
+        Path source = tempDir.resolve("source-skip-undated");
+        Path dest = tempDir.resolve("dest-skip-undated");
+        Files.createDirectories(source);
+        Files.createDirectories(dest);
+        Path imagePath = source.resolve("random_photo.jpg");
+        Files.writeString(imagePath, "photo content");
+        MediaFile testFile = new MediaFile(imagePath, "random_photo.jpg", MediaType.PHOTO, null, false);
+
+        when(scanner.scanToList(source)).thenReturn(List.of(testFile));
+        when(hashing.calculateHash(any())).thenReturn("hash");
+        when(extractor.extract(anyString())).thenReturn(Optional.empty());
+        when(exif.readExifDate(any())).thenReturn(Optional.empty());
+
+        SyncSettings settings = new SyncSettings(source, dest, true, "undated", true, false,
+                "skip-undated-session", false, false, false);
+        SyncStatistics stats = service.synchronize(settings);
+
+        assertEquals(1, stats.getSkipped());
+        assertEquals(0, stats.getCopied());
+        verify(copy, never()).copy(any(), any(), any(), anyString());
+    }
 }
